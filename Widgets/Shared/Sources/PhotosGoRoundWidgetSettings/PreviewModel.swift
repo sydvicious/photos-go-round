@@ -25,7 +25,7 @@ import TinyCache
 public protocol PreviewPictures: Sendable {
     /// The next picture from `sources`, no bigger than `box` in pixels, as a
     /// file; nil when there is none to be had. May block.
-    func next(from sources: [SourceSpec], fitting box: CGSize) throws -> URL?
+    func next(from sources: [SourceSpec], fitting box: CGSize) async throws -> URL?
 
     /// The picture given last time for these sources at this size, if it is
     /// still kept. Nothing is asked of the sources, so it is there at once.
@@ -34,25 +34,25 @@ public protocol PreviewPictures: Sendable {
     /// The first picture of the first source that has one. The sources are
     /// not counted and nothing is weighed, so it is the quickest picture
     /// there is to fetch. Nil when none has a picture. May block.
-    func first(from sources: [SourceSpec], fitting box: CGSize) throws -> URL?
+    func first(from sources: [SourceSpec], fitting box: CGSize) async throws -> URL?
 
     /// The same pictures, made for `framing`. `Plans/Widget Settings.md`.
     func framed(_ framing: Framing) -> any PreviewPictures
 
     /// The picture `shown` drawn again for `box`: the same photograph, at
     /// another size or framed another way. Nil when it cannot be. May block.
-    func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) throws -> URL?
+    func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) async throws -> URL?
 }
 
 extension PreviewPictures {
     public func last(for sources: [SourceSpec], fitting box: CGSize) -> URL? { nil }
 
-    public func first(from sources: [SourceSpec], fitting box: CGSize) throws -> URL? { nil }
+    public func first(from sources: [SourceSpec], fitting box: CGSize) async throws -> URL? { nil }
 
     /// Pictures that are the same however they are framed, as a test's are.
     public func framed(_ framing: Framing) -> any PreviewPictures { self }
 
-    public func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) throws -> URL? { nil }
+    public func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) async throws -> URL? { nil }
 }
 
 @MainActor
@@ -426,7 +426,7 @@ public final class PreviewModel {
         // again for it. One that cannot be starts the preview over.
         if let shown = redrawing {
             redrawing = nil
-            let again = try? await BlockingWork.run { try pictures.again(shown, for: asked, fitting: box) }
+            let again = try? await BlockingWork.run { try await pictures.again(shown, for: asked, fitting: box) }
             guard stillWanted() else { return }
             if let again = again ?? nil {
                 content = .picture(again)
@@ -451,7 +451,7 @@ public final class PreviewModel {
             // Photos did not answer last time, and it is not yet time to ask.
             guard backoff.wait(at: now()) == nil else { return }
             do {
-                let first = try await BlockingWork.run { try pictures.first(from: asked, fitting: box) }
+                let first = try await BlockingWork.run { try await pictures.first(from: asked, fitting: box) }
                 guard stillWanted() else { return }
                 started = true
                 if let first {
@@ -472,7 +472,7 @@ public final class PreviewModel {
         // Off the main actor, and off the cooperative pool: fetching reads
         // PhotoKit or walks a folder, and both block.
         do {
-            let picture = try await BlockingWork.run { try pictures.next(from: asked, fitting: box) }
+            let picture = try await BlockingWork.run { try await pictures.next(from: asked, fitting: box) }
             guard stillWanted() else { return }
             backoff.answered()
             if picture == nil {

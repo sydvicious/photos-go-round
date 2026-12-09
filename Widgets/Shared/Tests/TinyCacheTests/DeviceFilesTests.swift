@@ -59,21 +59,21 @@ struct DeviceFilesTests {
     }
 
     @Test("With none on the device the files are asked for, and tried all the same")
-    func noneHere() throws {
+    func noneHere() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("pictures/cloud-1.jpg", width: 800, height: 600)
         let asked = Collected<[String]>()
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device(asking: asked))
 
         // The app's reading fetches the file, which here is simply there.
-        let resize = try source.writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
+        let resize = try await source.writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize != nil)
         #expect(asked.values == [["cloud-1.jpg"]])
     }
 
     @Test("A folder counts every picture, on the device or not")
-    func countsAll() throws {
+    func countsAll() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("here.jpg")
         try scratch.picture("cloud-1.jpg")
@@ -82,17 +82,17 @@ struct DeviceFilesTests {
 
         #expect(try source.pictureCount() == 3)
         #expect(
-            try source.writePictureAndCount(fitting: box, to: scratch.url.appending(path: "written.heic"))
+            try await source.writePictureAndCount(fitting: box, to: scratch.url.appending(path: "written.heic"))
                 .pictures == 3)
     }
 
     @Test("A single file that is not on the device is asked for, and tried all the same")
-    func singleFile() throws {
+    func singleFile() async throws {
         let scratch = try ScratchFolder()
         let file = try scratch.picture("cloud-moon.jpg")
         let asked = Collected<[String]>()
 
-        let resize = try FileSource(file: file, device: device(asking: asked))
+        let resize = try await FileSource(file: file, device: device(asking: asked))
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize != nil)
@@ -100,12 +100,12 @@ struct DeviceFilesTests {
     }
 
     @Test("A single file that is on the device is not asked for")
-    func singleFileHere() throws {
+    func singleFileHere() async throws {
         let scratch = try ScratchFolder()
         let file = try scratch.picture("moon.jpg")
         let asked = Collected<[String]>()
 
-        _ = try FileSource(file: file, device: device(asking: asked))
+        _ = try await FileSource(file: file, device: device(asking: asked))
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(asked.values.isEmpty)
@@ -118,27 +118,27 @@ struct DeviceFilesTests {
     /// that there are zero in that source, and only then, show "No Photos
     /// Found"". When a source is gone through is `SeveralSources`'.
     @Test("Gone through, a folder comes to the one file that gives a picture")
-    func goesThroughTheRest() throws {
+    func goesThroughTheRest() async throws {
         let scratch = try ScratchFolder()
         for number in 1...40 { try scratch.text("pictures/broken-\(number).jpg") }
         try scratch.picture("pictures/good.jpg", width: 800, height: 600)
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device())
 
-        let resize = try source.writePictureGoingThrough(
+        let resize = try await source.writePictureGoingThrough(
             fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize?.writtenWidth == 200)
     }
 
     @Test("A file that is not on the device is come to once every one that is has given nothing")
-    func comesToWhatIsAway() throws {
+    func comesToWhatIsAway() async throws {
         let scratch = try ScratchFolder()
         for number in 1...10 { try scratch.text("pictures/here-\(number).jpg") }
         // Read by the app, whose reading fetches it.
         try scratch.picture("pictures/cloud-good.jpg", width: 800, height: 600)
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device())
 
-        let resize = try source.writePictureGoingThrough(
+        let resize = try await source.writePictureGoingThrough(
             fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize?.writtenWidth == 200)
@@ -149,38 +149,38 @@ struct DeviceFilesTests {
     /// failing to read is no reason to pass over the others like it: one of
     /// them may have come since.
     @Test("Every file that is not on the device is tried, however many before it gave nothing")
-    func triesEveryFileThatIsAway() throws {
+    func triesEveryFileThatIsAway() async throws {
         let scratch = try ScratchFolder()
         for number in 1...40 { try scratch.text("pictures/cloud-\(number).jpg") }
         try scratch.picture("pictures/cloud-good.jpg", width: 800, height: 600)
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device())
 
-        let resize = try source.writePictureGoingThrough(
+        let resize = try await source.writePictureGoingThrough(
             fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize?.writtenWidth == 200)
     }
 
     @Test("Gone through with no file giving a picture, a folder has none")
-    func noneAfterAll() throws {
+    func noneAfterAll() async throws {
         let scratch = try ScratchFolder()
         for number in 1...10 { try scratch.text("pictures/here-\(number).jpg") }
         for number in 1...10 { try scratch.text("pictures/cloud-\(number).jpg") }
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device())
 
-        let resize = try source.writePictureGoingThrough(
+        let resize = try await source.writePictureGoingThrough(
             fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize == nil)
     }
 
     @Test("A pick at random does not go through the folder: it gives up after a few")
-    func aPickDoesNotGoThrough() throws {
+    func aPickDoesNotGoThrough() async throws {
         let scratch = try ScratchFolder()
         for number in 1...40 { try scratch.text("pictures/broken-\(number).jpg") }
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"), device: device())
 
-        let answer = try source.writePictureAndCount(fitting: box, to: scratch.url.appending(path: "written.heic"))
+        let answer = try await source.writePictureAndCount(fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(answer.resize == nil)
         #expect(answer.pictures == 40)

@@ -90,24 +90,24 @@ struct WidgetPicturesTests {
     // MARK: When Photos does not answer
 
     @Test("When Photos does not answer and nothing has been shown, it says No Photos found, and asks once")
-    func timedOutWithNothing() throws {
+    func timedOutWithNothing() async throws {
         let cache = try ScratchFolder()
         let library = ScriptedLibrary([.timeout])
         let widget = WidgetPictures(directory: cache.url, library: library)
 
-        #expect(widget.turn(from: [album], fitting: box, at: start) == .noPhotos)
+        #expect(await widget.turn(from: [album], fitting: box, at: start) == .noPhotos)
 
         #expect(library.timesAsked == 1)
         #expect(widget.wait(at: start) == 5)
     }
 
     @Test("When Photos does not answer, the picture already showing stays, with nothing over it")
-    func timedOutWithAPicture() throws {
+    func timedOutWithAPicture() async throws {
         let cache = try ScratchFolder()
         let widget = WidgetPictures(directory: cache.url, library: ScriptedLibrary([.picture, .timeout]))
 
-        let shown = widget.turn(from: [album], fitting: box, at: start)
-        let held = widget.turn(from: [album], fitting: box, at: start + 300)
+        let shown = await widget.turn(from: [album], fitting: box, at: start)
+        let held = await widget.turn(from: [album], fitting: box, at: start + 300)
 
         #expect(isPicture(shown))
         #expect(isPicture(held))
@@ -116,81 +116,81 @@ struct WidgetPicturesTests {
     }
 
     @Test("The picture stays as it is through the wait, and the next comes when Photos answers")
-    func heldUntilAnswered() throws {
+    func heldUntilAnswered() async throws {
         let cache = try ScratchFolder()
         let widget = WidgetPictures(directory: cache.url, library: ScriptedLibrary([.picture, .timeout]))
-        let shown = widget.turn(from: [album], fitting: box, at: start)
-        _ = widget.turn(from: [album], fitting: box, at: start + 300)
+        let shown = await widget.turn(from: [album], fitting: box, at: start)
+        _ = await widget.turn(from: [album], fitting: box, at: start + 300)
 
-        let during = widget.turn(from: [album], fitting: box, at: start + 302)
+        let during = await widget.turn(from: [album], fitting: box, at: start + 302)
         #expect(isPicture(during))
         #expect(file(during) == file(shown))
-        #expect(isPicture(widget.turn(from: [album], fitting: box, at: start + 305)))
+        #expect(isPicture(await widget.turn(from: [album], fitting: box, at: start + 305)))
     }
 
     @Test("It asks nothing more until the wait is over, and then makes a new request")
-    func waitsBeforeAskingAgain() throws {
+    func waitsBeforeAskingAgain() async throws {
         let cache = try ScratchFolder()
         let library = ScriptedLibrary([.timeout, .picture])
         let widget = WidgetPictures(directory: cache.url, library: library)
 
-        #expect(widget.turn(from: [album], fitting: box, at: start) == .noPhotos)
-        #expect(widget.turn(from: [album], fitting: box, at: start + 2) == .noPhotos)
+        #expect(await widget.turn(from: [album], fitting: box, at: start) == .noPhotos)
+        #expect(await widget.turn(from: [album], fitting: box, at: start + 2) == .noPhotos)
         #expect(library.timesAsked == 1)
 
-        #expect(isPicture(widget.turn(from: [album], fitting: box, at: start + 5)))
+        #expect(isPicture(await widget.turn(from: [album], fitting: box, at: start + 5)))
         #expect(library.timesAsked == 2)
         #expect(widget.wait(at: start + 5) == nil)
     }
 
     @Test("Each time in a row that Photos does not answer, the wait doubles")
-    func waitDoubles() throws {
+    func waitDoubles() async throws {
         let cache = try ScratchFolder()
         let widget = WidgetPictures(
             directory: cache.url, library: ScriptedLibrary([.timeout, .timeout, .timeout]))
 
-        _ = widget.turn(from: [album], fitting: box, at: start)
-        _ = widget.turn(from: [album], fitting: box, at: start + 5)
+        _ = await widget.turn(from: [album], fitting: box, at: start)
+        _ = await widget.turn(from: [album], fitting: box, at: start + 5)
         #expect(widget.wait(at: start + 5) == 10)
 
-        _ = widget.turn(from: [album], fitting: box, at: start + 15)
+        _ = await widget.turn(from: [album], fitting: box, at: start + 15)
         #expect(widget.wait(at: start + 15) == 20)
     }
 
     @Test("Fetching one ahead starts the wait when Photos does not answer, and asks nothing during it")
-    func makeReadyWaits() throws {
+    func makeReadyWaits() async throws {
         let cache = try ScratchFolder()
         let library = ScriptedLibrary([.picture, .timeout])
         let widget = WidgetPictures(directory: cache.url, library: library)
-        #expect(isPicture(widget.turn(from: [album], fitting: box, at: start)))
+        #expect(isPicture(await widget.turn(from: [album], fitting: box, at: start)))
 
-        widget.makeReady(from: [album], fitting: box, at: start)
+        await widget.makeReady(from: [album], fitting: box, at: start)
         #expect(library.timesAsked == 2)
         #expect(widget.wait(at: start) == 5)
 
-        widget.makeReady(from: [album], fitting: box, at: start + 1)
+        await widget.makeReady(from: [album], fitting: box, at: start + 1)
         #expect(library.timesAsked == 2)
     }
 
     @Test("Whoever is measuring is told what each fetch read and wrote: the wake's own, and the one made ahead")
-    func tellsOfEachFetch() throws {
+    func tellsOfEachFetch() async throws {
         let cache = try ScratchFolder()
         let fetched = Mutex<[PictureResizer.Resize]>([])
         let widget = WidgetPictures(
             directory: cache.url, library: ScriptedLibrary([]),
             onFetch: { resize in fetched.withLock { $0.append(resize) } })
 
-        #expect(isPicture(widget.turn(from: [album], fitting: box, at: start)))
+        #expect(isPicture(await widget.turn(from: [album], fitting: box, at: start)))
         #expect(fetched.withLock { $0.count } == 1)
 
-        widget.makeReady(from: [album], fitting: box, at: start)
+        await widget.makeReady(from: [album], fitting: box, at: start)
         let all = fetched.withLock { $0 }
         #expect(all.count == 2)
         #expect(all.map(\.originalWidth) == [4032, 4032])
         #expect(all.map(\.writtenWidth) == [40, 40])
 
         // The one made ahead is what the next wake shows, with nothing fetched.
-        #expect(isPicture(widget.turn(from: [album], fitting: box, at: start + 300)))
+        #expect(isPicture(await widget.turn(from: [album], fitting: box, at: start + 300)))
         #expect(fetched.withLock { $0.count } == 2)
     }
 
@@ -198,7 +198,7 @@ struct WidgetPicturesTests {
     /// holds, so a widget that has none for one now goes on showing what it
     /// has, and tries again at its next wake.
     @Test("When a photograph will not fit for now, the picture showing stays, with nothing over it")
-    func noRoomForNow() throws {
+    func noRoomForNow() async throws {
         let cache = try ScratchFolder()
         let megabyte: Int64 = 1_048_576
         let held = Mutex<Int64>(6)
@@ -210,10 +210,10 @@ struct WidgetPicturesTests {
             }))
         let extraLarge = CGSize(width: 1590, height: 757)
 
-        let shown = widget.turn(from: [album], fitting: extraLarge, at: start)
+        let shown = await widget.turn(from: [album], fitting: extraLarge, at: start)
         // 2 MB left: not enough for even a small picture.
         held.withLock { $0 = 28 }
-        let next = widget.turn(from: [album], fitting: extraLarge, at: start + 300)
+        let next = await widget.turn(from: [album], fitting: extraLarge, at: start + 300)
 
         #expect(isPicture(shown))
         #expect(isPicture(next))
@@ -223,7 +223,7 @@ struct WidgetPicturesTests {
     }
 
     @Test("With nothing shown yet and no room for a photograph, it says No Photos found")
-    func noRoomAndNothingShown() throws {
+    func noRoomAndNothingShown() async throws {
         let cache = try ScratchFolder()
         let megabyte: Int64 = 1_048_576
         let widget = WidgetPictures(
@@ -232,11 +232,11 @@ struct WidgetPicturesTests {
                 Footprint.Reading(footprint: 28 * megabyte, resident: 28 * megabyte, left: 2 * megabyte)
             }))
 
-        #expect(widget.turn(from: [album], fitting: CGSize(width: 1590, height: 757), at: start) == .noPhotos)
+        #expect(await widget.turn(from: [album], fitting: CGSize(width: 1590, height: 757), at: start) == .noPhotos)
     }
 
     @Test("A picture no wake could shrink is passed over, and whoever is listening is told which source it was in")
-    func tellsOfASkip() throws {
+    func tellsOfASkip() async throws {
         let pictures = try ScratchFolder()
         let cache = try ScratchFolder()
         try pictures.picture("large.png", width: 4000, height: 3000)
@@ -250,7 +250,7 @@ struct WidgetPicturesTests {
             }),
             onSkip: { source in skipped.withLock { $0.append(source) } })
 
-        let face = widget.turn(from: [folder(pictures)], fitting: CGSize(width: 1590, height: 756))
+        let face = await widget.turn(from: [folder(pictures)], fitting: CGSize(width: 1590, height: 756))
 
         #expect(face == .noPhotos)
         #expect(Set(skipped.withLock { $0 }.map(\.locator)) == [folder(pictures).locator])
@@ -280,34 +280,34 @@ struct WidgetPicturesTests {
     }
 
     @Test("With nothing chosen it shows the plain icon")
-    func nothingChosen() throws {
+    func nothingChosen() async throws {
         let cache = try ScratchFolder()
 
-        #expect(WidgetPictures(directory: cache.url).turn(from: [], fitting: box) == .nothingChosen)
+        #expect(await WidgetPictures(directory: cache.url).turn(from: [], fitting: box) == .nothingChosen)
     }
 
     @Test("Its first picture is the first source's own, and nothing is counted to get it")
-    func firstTurn() throws {
+    func firstTurn() async throws {
         let empty = try ScratchFolder()
         let pictures = try ScratchFolder()
         let cache = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
 
-        let face = WidgetPictures(directory: cache.url).turn(from: [folder(empty), folder(pictures)], fitting: box)
+        let face = await WidgetPictures(directory: cache.url).turn(from: [folder(empty), folder(pictures)], fitting: box)
 
         #expect(isPicture(face))
         #expect(!counts(in: cache))
     }
 
     @Test("After the first, each picture is picked by how many each source holds")
-    func laterTurns() throws {
+    func laterTurns() async throws {
         let pictures = try ScratchFolder()
         let cache = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let widget = WidgetPictures(directory: cache.url)
-        let first = widget.turn(from: [folder(pictures)], fitting: box)
+        let first = await widget.turn(from: [folder(pictures)], fitting: box)
 
-        let second = widget.turn(from: [folder(pictures)], fitting: box)
+        let second = await widget.turn(from: [folder(pictures)], fitting: box)
 
         #expect(isPicture(second))
         #expect(file(second) != file(first))
@@ -315,11 +315,11 @@ struct WidgetPicturesTests {
     }
 
     @Test("With sources chosen and no picture in any of them it says No Photos found")
-    func noPhotos() throws {
+    func noPhotos() async throws {
         let empty = try ScratchFolder()
         let cache = try ScratchFolder()
 
-        #expect(WidgetPictures(directory: cache.url).turn(from: [folder(empty)], fitting: box) == .noPhotos)
+        #expect(await WidgetPictures(directory: cache.url).turn(from: [folder(empty)], fitting: box) == .noPhotos)
     }
 
     @Test("A library that refuses is No Photos Access, and any other failure is No Photos found")
@@ -329,7 +329,7 @@ struct WidgetPicturesTests {
     }
 
     @Test("What it showed last can be had at once, for the gallery, without asking any source")
-    func last() throws {
+    func last() async throws {
         let pictures = try ScratchFolder()
         let cache = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
@@ -337,24 +337,24 @@ struct WidgetPicturesTests {
         #expect(widget.last(from: [folder(pictures)], fitting: box) == .noPhotos)
         #expect(widget.last(from: [], fitting: box) == .nothingChosen)
 
-        let shown = widget.turn(from: [folder(pictures)], fitting: box)
+        let shown = await widget.turn(from: [folder(pictures)], fitting: box)
 
         #expect(file(shown) != nil)
         #expect(file(widget.last(from: [folder(pictures)], fitting: box)) == file(shown))
     }
 
     @Test("A picture made ready ahead of time is the next one shown, with nothing fetched then")
-    func madeReady() throws {
+    func madeReady() async throws {
         let pictures = try ScratchFolder()
         let cache = try ScratchFolder()
         let coin = try pictures.picture("coin.png", width: 800, height: 600)
         let widget = WidgetPictures(directory: cache.url)
-        _ = widget.turn(from: [folder(pictures)], fitting: box)
+        _ = await widget.turn(from: [folder(pictures)], fitting: box)
 
-        widget.makeReady(from: [folder(pictures)], fitting: box)
+        await widget.makeReady(from: [folder(pictures)], fitting: box)
         try FileManager.default.removeItem(at: coin)
 
-        #expect(isPicture(widget.turn(from: [folder(pictures)], fitting: box)))
+        #expect(isPicture(await widget.turn(from: [folder(pictures)], fitting: box)))
     }
 
     // MARK: Another Fit, Fill or Actual Size
@@ -376,20 +376,20 @@ struct WidgetPicturesTests {
     /// Syd, 2026-10-31: "try to display the same pic in a widget when
     /// changing widget fit/fill/actual size settings".
     @Test("A widget given another framing shows the photograph it was showing, drawn again for it")
-    func sameAfterAnotherFraming() throws {
+    func sameAfterAnotherFraming() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         let earlier = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let sources = [folder(earlier), folder(pictures)]
         let fit = widget(.fit, in: root)
-        let shown = fit.turn(from: sources, fitting: box)
+        let shown = await fit.turn(from: sources, fitting: box)
         #expect(origin(shown) != nil)
         // A first wake with no setting before shows the first source's.
         try earlier.picture("dime.png", width: 600, height: 800)
-        #expect(origin(widget(.fill, in: try ScratchFolder()).turn(from: sources, fitting: box)) != origin(shown))
+        await #expect(origin(widget(.fill, in: try ScratchFolder()).turn(from: sources, fitting: box)) != origin(shown))
 
-        let filled = widget(.fill, in: root).turn(from: sources, fitting: box, after: fit)
+        let filled = await widget(.fill, in: root).turn(from: sources, fitting: box, after: fit)
 
         #expect(origin(filled) == origin(shown))
         #expect(file(filled) != file(shown))
@@ -398,21 +398,21 @@ struct WidgetPicturesTests {
     /// Syd, 2026-11-01: "please make it where changing the interval keeps
     /// the same picture as well". Each interval has a cache of its own.
     @Test("A widget given another interval shows the photograph it was showing")
-    func sameAfterAnotherInterval() throws {
+    func sameAfterAnotherInterval() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         let earlier = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let sources = [folder(earlier), folder(pictures)]
         let fiveMinutes = widget(.fit, in: root)
-        let shown = fiveMinutes.turn(from: sources, fitting: box)
+        let shown = await fiveMinutes.turn(from: sources, fitting: box)
         try earlier.picture("dime.png", width: 600, height: 800)
         let hourly = WidgetPictures(
             directory: root.url.appending(
                 path: WidgetPictures.folder(forFamily: "systemSmall", every: .oneHour, framing: .fit)),
             among: root.url, framing: .fit)
 
-        let again = hourly.turn(from: sources, fitting: box, after: fiveMinutes)
+        let again = await hourly.turn(from: sources, fitting: box, after: fiveMinutes)
 
         #expect(origin(again) == origin(shown))
     }
@@ -420,61 +420,61 @@ struct WidgetPicturesTests {
     /// The other widget with those settings shares the timeline, so it shows
     /// the same. Syd, 2026-11-01.
     @Test("A widget changed to settings another widget has shows its own photograph, not the other's")
-    func ownOverAnothers() throws {
+    func ownOverAnothers() async throws {
         let theirs = try ScratchFolder()
         let ours = try ScratchFolder()
         let root = try ScratchFolder()
         try theirs.picture("coin.png", width: 800, height: 600)
         let sources = [folder(ours), folder(theirs)]
         let filled = widget(.fill, in: root)
-        let other = filled.turn(from: sources, fitting: box)
+        let other = await filled.turn(from: sources, fitting: box)
         try ours.picture("dime.png", width: 600, height: 800)
         let fit = widget(.fit, in: root)
-        let shown = fit.turn(from: sources, fitting: box)
+        let shown = await fit.turn(from: sources, fitting: box)
         #expect(origin(shown) != origin(other))
 
-        let changed = filled.turn(from: sources, fitting: box, after: fit)
+        let changed = await filled.turn(from: sources, fitting: box, after: fit)
 
         #expect(origin(changed) == origin(shown))
     }
 
     @Test("Between Fit and Actual Size, which share their pictures, the same file is shown again")
-    func sameFileFitAndActualSize() throws {
+    func sameFileFitAndActualSize() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         try pictures.picture("dime.png", width: 600, height: 800)
         let fit = widget(.fit, in: root)
-        let shown = fit.turn(from: [folder(pictures)], fitting: box)
+        let shown = await fit.turn(from: [folder(pictures)], fitting: box)
 
-        let actual = widget(.actualSize, in: root).turn(from: [folder(pictures)], fitting: box, after: fit)
+        let actual = await widget(.actualSize, in: root).turn(from: [folder(pictures)], fitting: box, after: fit)
 
         #expect(file(actual) == file(shown))
     }
 
     @Test("When the photograph cannot be had again, the next picture is shown")
-    func nextWhenItCannotBe() throws {
+    func nextWhenItCannotBe() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         let coin = try pictures.picture("coin.png", width: 800, height: 600)
         let fit = widget(.fit, in: root)
-        let shown = fit.turn(from: [folder(pictures)], fitting: box)
+        let shown = await fit.turn(from: [folder(pictures)], fitting: box)
         try FileManager.default.removeItem(at: coin)
         try pictures.picture("dime.png", width: 600, height: 800)
 
-        let filled = widget(.fill, in: root).turn(from: [folder(pictures)], fitting: box, after: fit)
+        let filled = await widget(.fill, in: root).turn(from: [folder(pictures)], fitting: box, after: fit)
 
         #expect(isPicture(filled))
         #expect(origin(filled) != origin(shown))
     }
 
     @Test("With nothing shown before, it is any first wake")
-    func nothingBefore() throws {
+    func nothingBefore() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
 
-        let filled = widget(.fill, in: root).turn(
+        let filled = await widget(.fill, in: root).turn(
             from: [folder(pictures)], fitting: box, after: widget(.fit, in: root))
 
         #expect(isPicture(filled))
@@ -490,12 +490,12 @@ struct WidgetPicturesTests {
     }
 
     @Test("In the gallery, a size with no picture of its own shows the last one another size showed")
-    func anotherSizesPicture() throws {
+    func anotherSizesPicture() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let (small, large) = sizes(in: root)
-        let shown = small.turn(from: [folder(pictures)], fitting: box)
+        let shown = await small.turn(from: [folder(pictures)], fitting: box)
 
         let borrowed = large.last(from: [folder(pictures)], fitting: CGSize(width: 600, height: 600))
 
@@ -504,14 +504,14 @@ struct WidgetPicturesTests {
     }
 
     @Test("Of the other sizes' pictures it takes the one made for the biggest widget")
-    func theBiggest() throws {
+    func theBiggest() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let (small, large) = sizes(in: root)
         let medium = WidgetPictures(directory: root.url.appending(path: "systemMedium"), among: root.url)
-        _ = small.turn(from: [folder(pictures)], fitting: box)
-        let wide = medium.turn(from: [folder(pictures)], fitting: CGSize(width: 400, height: 200))
+        _ = await small.turn(from: [folder(pictures)], fitting: box)
+        let wide = await medium.turn(from: [folder(pictures)], fitting: CGSize(width: 400, height: 200))
 
         let borrowed = large.last(from: [folder(pictures)], fitting: CGSize(width: 600, height: 600))
 
@@ -519,19 +519,19 @@ struct WidgetPicturesTests {
     }
 
     @Test("A picture from other sources than are chosen now is not shown")
-    func otherSources() throws {
+    func otherSources() async throws {
         let pictures = try ScratchFolder()
         let others = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let (small, large) = sizes(in: root)
-        _ = small.turn(from: [folder(pictures)], fitting: box)
+        _ = await small.turn(from: [folder(pictures)], fitting: box)
 
         #expect(large.last(from: [folder(others)], fitting: CGSize(width: 600, height: 600)) == .noPhotos)
     }
 
     @Test("In the gallery, with no picture from any size, it shows the plain icon and not No Photos found")
-    func galleryWithNothing() throws {
+    func galleryWithNothing() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
@@ -539,20 +539,20 @@ struct WidgetPicturesTests {
 
         #expect(large.last(from: [folder(pictures)], fitting: box, inGallery: true) == .nothingChosen)
 
-        let shown = small.turn(from: [folder(pictures)], fitting: box)
+        let shown = await small.turn(from: [folder(pictures)], fitting: box)
         #expect(file(large.last(from: [folder(pictures)], fitting: box, inGallery: true)) == file(shown))
     }
 
     @Test("A placeholder shows the last picture put in the cache by any size, whatever its sources")
-    func placeholderBorrows() throws {
+    func placeholderBorrows() async throws {
         let pictures = try ScratchFolder()
         let others = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         try others.picture("stamp.png", width: 800, height: 600)
         let (small, large) = sizes(in: root)
-        let big = large.turn(from: [folder(others)], fitting: CGSize(width: 600, height: 600))
-        let latest = small.turn(from: [folder(pictures)], fitting: box)
+        let big = await large.turn(from: [folder(others)], fitting: CGSize(width: 600, height: 600))
+        let latest = await small.turn(from: [folder(pictures)], fitting: box)
         // An hour apart, so the order does not rest on how fine the file
         // system's clock is.
         try written(big, at: start)
@@ -583,12 +583,12 @@ struct WidgetPicturesTests {
     /// shrunk, and the copy is deleted after. A process ended in between, as
     /// one is when it runs out of memory, leaves the copy behind.
     @Test("A wake deletes the copies of photographs a process left behind, at every size, and keeps the pictures")
-    func leftCopies() throws {
+    func leftCopies() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let (small, _) = sizes(in: root)
-        let shown = small.turn(from: [folder(pictures)], fitting: box)
+        let shown = await small.turn(from: [folder(pictures)], fitting: box)
         let manager = FileManager.default
         let deep = root.url.appending(path: "systemLarge/600x600/some sources")
         try manager.createDirectory(at: deep, withIntermediateDirectories: true)
@@ -598,7 +598,7 @@ struct WidgetPicturesTests {
         ]
         for file in left { try Data(count: 1024).write(to: file) }
 
-        let next = small.turn(from: [folder(pictures)], fitting: box)
+        let next = await small.turn(from: [folder(pictures)], fitting: box)
 
         for file in left { #expect(!manager.fileExists(atPath: file.path(percentEncoded: false))) }
         #expect(isPicture(next))
@@ -607,13 +607,13 @@ struct WidgetPicturesTests {
     }
 
     @Test("Its own last picture comes before another size's")
-    func itsOwnFirst() throws {
+    func itsOwnFirst() async throws {
         let pictures = try ScratchFolder()
         let root = try ScratchFolder()
         try pictures.picture("coin.png", width: 800, height: 600)
         let (small, large) = sizes(in: root)
-        _ = small.turn(from: [folder(pictures)], fitting: box)
-        let own = large.turn(from: [folder(pictures)], fitting: CGSize(width: 600, height: 600))
+        _ = await small.turn(from: [folder(pictures)], fitting: box)
+        let own = await large.turn(from: [folder(pictures)], fitting: CGSize(width: 600, height: 600))
 
         #expect(file(large.last(from: [folder(pictures)], fitting: CGSize(width: 600, height: 600))) == file(own))
     }

@@ -121,7 +121,7 @@ private struct UnopenedSource: CountedSource {
         throw CocoaError(.fileReadNoPermission)
     }
 
-    func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
+    func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
         throw CocoaError(.fileReadNoPermission)
     }
 }

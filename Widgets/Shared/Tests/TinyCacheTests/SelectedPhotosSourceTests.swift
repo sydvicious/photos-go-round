@@ -18,13 +18,13 @@ struct SelectedPhotosSourceTests {
     }
 
     @Test("A picked photograph is written as the library gave it")
-    func writes() throws {
+    func writes() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         var library = FakeLibrary()
         library.selected = (width: 400, height: 300)
 
-        let resize = try #require(try SelectedPhotosSource(library: library).writePicture(fitting: box, to: written))
+        let resize = try #require(try await SelectedPhotosSource(library: library).writePicture(fitting: box, to: written))
 
         let size = try #require(pixelSize(of: written))
         #expect(size.width == 400)
@@ -33,7 +33,7 @@ struct SelectedPhotosSourceTests {
     }
 
     @Test("Asked for its first picture, it writes the first of the picked photographs")
-    func firstPicture() throws {
+    func firstPicture() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         var library = FakeLibrary()
@@ -41,7 +41,7 @@ struct SelectedPhotosSourceTests {
         library.first = (width: 200, height: 100)
 
         _ = try #require(
-            try SelectedPhotosSource(library: library, pick: .first).writePicture(fitting: box, to: written))
+            try await SelectedPhotosSource(library: library, pick: .first).writePicture(fitting: box, to: written))
 
         let size = try #require(pixelSize(of: written))
         #expect(size.width == 200)
@@ -49,13 +49,13 @@ struct SelectedPhotosSourceTests {
     }
 
     @Test("With nothing picked, or with access that is not limited to a selection, there is nothing")
-    func nothing() throws {
+    func nothing() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         let source = SelectedPhotosSource(library: FakeLibrary())
 
         #expect(try source.pictureCount() == 0)
-        #expect(try source.writePicture(fitting: box, to: written) == nil)
+        #expect(try await source.writePicture(fitting: box, to: written) == nil)
     }
 
     @Test("A library that refuses is an error, not an empty answer")

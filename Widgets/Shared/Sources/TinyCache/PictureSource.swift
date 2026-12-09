@@ -19,18 +19,18 @@ public protocol PictureSource: Sendable {
     /// **The source writes; it does not hand over a file to be shrunk.** A
     /// folder has an original to shrink. The Photos library can be asked for a
     /// picture at the size wanted, and then no original is ever held.
-    func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize?
+    func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize?
 
     /// Writes the picture that came from `origin` again, at the largest size
     /// that fits `box`. Nil when it is not this source's to write.
-    func writePicture(_ origin: PictureOrigin, fitting box: CGSize, to destination: URL) throws
+    func writePicture(_ origin: PictureOrigin, fitting box: CGSize, to destination: URL) async throws
         -> PictureResizer.Resize?
 }
 
 extension PictureSource {
     public func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         nil
     }
 }
@@ -62,25 +62,25 @@ public protocol CountedSource: PictureSource {
     /// that chooses without counting.
     func writePictureAndCount(
         fitting box: CGSize, to destination: URL
-    ) throws -> (resize: PictureResizer.Resize?, pictures: Int?)
+    ) async throws -> (resize: PictureResizer.Resize?, pictures: Int?)
 
     /// Writes the first of its pictures that can be written, going through
     /// all of them in turn. For when no source gave a picture to a pick at
     /// random: `SeveralSources`. Nil when it has none to give, and from a
     /// source that cannot go through what it holds.
-    func writePictureGoingThrough(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize?
+    func writePictureGoingThrough(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize?
 }
 
 extension CountedSource {
     public func writePictureAndCount(
         fitting box: CGSize, to destination: URL
-    ) throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
-        (try writePicture(fitting: box, to: destination), nil)
+    ) async throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
+        (try await writePicture(fitting: box, to: destination), nil)
     }
 
     public func writePictureGoingThrough(
         fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         nil
     }
 }
@@ -115,15 +115,15 @@ public struct FolderSource: CountedSource {
     /// and then the pick is given up on: a folder of things that are not
     /// pictures has nothing to show, which is not an error. Whoever asked
     /// may then have the folder gone through, below.
-    public func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
-        try writePictureAndCount(fitting: box, to: destination).resize
+    public func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
+        try await writePictureAndCount(fitting: box, to: destination).resize
     }
 
     /// A file in this folder, written again. Only one inside the folder: a
     /// path from elsewhere is another source's.
     public func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         guard case .file(let path) = origin else { return nil }
         // Both resolved: walking a folder gives the real paths of its files,
         // as `/private/var` for `/var`.
@@ -131,16 +131,16 @@ public struct FolderSource: CountedSource {
         let inside = folder.resolvingSymlinksInPath().path(percentEncoded: false)
         let within = inside.hasSuffix("/") ? inside : inside + "/"
         guard file.resolvingSymlinksInPath().path(percentEncoded: false).hasPrefix(within) else { return nil }
-        return try resizer.write(file, fitting: box, to: destination)
+        return try await resizer.write(file, fitting: box, to: destination)
     }
 
     public func writePictureAndCount(
         fitting box: CGSize, to destination: URL
-    ) throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
+    ) async throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
         let (originals, held) = try pick(Self.attempts)
         for original in originals {
             do {
-                return (try resizer.write(original, fitting: box, to: destination), held)
+                return (try await resizer.write(original, fitting: box, to: destination), held)
             } catch PictureResizer.Failure.notAPicture {
                 noteNoPicture(from: original)
                 continue
@@ -168,14 +168,18 @@ public struct FolderSource: CountedSource {
     /// kills it or it runs out of files".
     public func writePictureGoingThrough(
         fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         var passedOver = 0
         for onDevice in [true, false] {
             guard let files = try files() else { break }
-            for case let file as URL in files
-            where Self.isPicture(file) && device.isOnDevice(file) == onDevice {
+            // One at a time: a `for` over an enumerator cannot wait on the
+            // resize.
+            while let next = files.nextObject() {
+                guard let file = next as? URL, Self.isPicture(file), device.isOnDevice(file) == onDevice else {
+                    continue
+                }
                 do {
-                    let resize = try resizer.write(file, fitting: box, to: destination)
+                    let resize = try await resizer.write(file, fitting: box, to: destination)
                     Self.noteGoingThrough(passedOver, found: true)
                     return resize
                 } catch PictureResizer.Failure.notAPicture {
@@ -325,11 +329,11 @@ public struct FileSource: CountedSource {
     ///
     /// One that iCloud Drive has not fetched is asked for and tried all the
     /// same: the app's reading fetches it, and a widget has it next time.
-    public func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
+    public func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
         _ = try file.checkResourceIsReachable()
         if !device.isOnDevice(file) { device.fetch([file]) }
         do {
-            return try resizer.write(file, fitting: box, to: destination)
+            return try await resizer.write(file, fitting: box, to: destination)
         } catch PictureResizer.Failure.notAPicture {
             noteNoPicture(from: file)
             return nil

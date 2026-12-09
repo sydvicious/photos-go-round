@@ -88,14 +88,14 @@ public struct SeveralSources: PictureSource {
     /// The picture `origin` names, written again by whichever source it is.
     public func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         for source in sources {
-            if let resize = try source.writePicture(origin, fitting: box, to: destination) { return resize }
+            if let resize = try await source.writePicture(origin, fitting: box, to: destination) { return resize }
         }
         return nil
     }
 
-    public func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
+    public func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
         let remembered = counts.read()
         var known = remembered
         // Only what changed here is written, over the file as it is by then:
@@ -137,7 +137,7 @@ public struct SeveralSources: PictureSource {
             let source = holding.remove(at: chosen).source
             drawn.append(source)
             do {
-                let picked = try source.writePictureAndCount(fitting: box, to: destination)
+                let picked = try await source.writePictureAndCount(fitting: box, to: destination)
                 if let pictures = picked.pictures {
                     Self.remember(pictures, of: source, at: moment, among: &known)
                 } else if picked.resize == nil {
@@ -156,7 +156,7 @@ public struct SeveralSources: PictureSource {
         }
         for source in drawn {
             do {
-                if let resize = try source.writePictureGoingThrough(fitting: box, to: destination) {
+                if let resize = try await source.writePictureGoingThrough(fitting: box, to: destination) {
                     return resize
                 }
             } catch let late as TimedOut {

@@ -230,7 +230,7 @@ private func photograph(
     attempts: Int, fitting box: CGSize, to destination: URL, resizer: PictureResizer,
     skipped: (@Sendable () -> Void)?, waitsAtOnce: Bool,
     fetch: (URL, PhotoReach) throws -> LibraryPictureFile?
-) throws -> PictureResizer.Resize? {
+) async throws -> PictureResizer.Resize? {
     let inICloudAtMost = 4
     var forNow: PictureResizer.Failure?
     var inICloud = 0
@@ -242,7 +242,10 @@ private func photograph(
         let reach: PhotoReach = waitsAtOnce || inICloud >= inICloudAtMost ? .iCloudToo : .thisDevice
         let fetched: LibraryPictureFile?
         do {
-            fetched = try fetch(file, reach)
+            // In a pool of its own: what Photos made on the way is let go
+            // before the resize, which is awaited. `TinyCache`'s
+            // `fetchOne`.
+            fetched = try autoreleasepool { try fetch(file, reach) }
         } catch is PhotoNotOnDevice {
             inICloud += 1
             continue
@@ -250,7 +253,7 @@ private func photograph(
         guard let photograph = fetched else { return nil }
         attempt += 1
         do {
-            let resize = try resizer.write(
+            let resize = try await resizer.write(
                 file, fitting: box, to: destination, named: photograph.name,
                 taken: photograph.taken.map { PictureResizer.taken($0) })
             return PictureResizer.Resize(
@@ -273,9 +276,9 @@ private func photograph(
 private func photograph(
     _ origin: PictureOrigin, library: any PhotoLibraryPictures, fitting box: CGSize, to destination: URL,
     resizer: PictureResizer
-) throws -> PictureResizer.Resize? {
+) async throws -> PictureResizer.Resize? {
     guard case .photo(let identifier) = origin else { return nil }
-    return try photograph(
+    return try await photograph(
         attempts: 1, fitting: box, to: destination, resizer: resizer, skipped: nil, waitsAtOnce: true
     ) { file, reach in
         try library.pictureFile(identifiedBy: identifier, fitting: box, to: file, reach: reach)
@@ -312,8 +315,8 @@ public struct SelectedPhotosSource: CountedSource {
         try library.selectedCount()
     }
 
-    public func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
-        try photograph(
+    public func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
+        try await photograph(
             attempts: pick == .first ? 1 : 3, fitting: box, to: destination, resizer: resizer, skipped: skipped,
             waitsAtOnce: pick == .first
         ) { file, reach in
@@ -323,8 +326,8 @@ public struct SelectedPhotosSource: CountedSource {
 
     public func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
-        try photograph(origin, library: library, fitting: box, to: destination, resizer: resizer)
+    ) async throws -> PictureResizer.Resize? {
+        try await photograph(origin, library: library, fitting: box, to: destination, resizer: resizer)
     }
 }
 
@@ -364,8 +367,8 @@ public struct PhotosSource: CountedSource {
         try library.count(inCollection: collection)
     }
 
-    public func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
-        try photograph(
+    public func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
+        try await photograph(
             attempts: pick == .first ? 1 : 3, fitting: box, to: destination, resizer: resizer, skipped: skipped,
             waitsAtOnce: pick == .first
         ) { file, reach in
@@ -375,8 +378,8 @@ public struct PhotosSource: CountedSource {
 
     public func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
-        try photograph(origin, library: library, fitting: box, to: destination, resizer: resizer)
+    ) async throws -> PictureResizer.Resize? {
+        try await photograph(origin, library: library, fitting: box, to: destination, resizer: resizer)
     }
 }
 

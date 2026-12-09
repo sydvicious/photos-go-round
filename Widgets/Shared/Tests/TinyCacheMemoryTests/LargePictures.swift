@@ -118,7 +118,7 @@ enum MemoryRise {
         }
     }
 
-    static func during<T>(_ work: () throws -> T) throws -> (result: T, rise: Int64) {
+    static func during<T>(_ work: () async throws -> T) async throws -> (result: T, rise: Int64) {
         guard let before = Footprint.now()?.footprint else { throw PictureNotWritten() }
         let watch = Watch()
         let done = DispatchSemaphore(value: 0)
@@ -126,9 +126,16 @@ enum MemoryRise {
             watch.run()
             done.signal()
         }
-        let result = Result { try work() }
+        let result: Result<T, any Error>
+        do { result = .success(try await work()) } catch { result = .failure(error) }
+        stopped(watch, done)
+        return (try result.get(), max(0, watch.most - before))
+    }
+
+    /// The watch stopped, and its thread waited for: out of `during`, since
+    /// an async function may not wait on a semaphore.
+    private static func stopped(_ watch: Watch, _ done: DispatchSemaphore) {
         watch.stop()
         done.wait()
-        return (try result.get(), max(0, watch.most - before))
     }
 }

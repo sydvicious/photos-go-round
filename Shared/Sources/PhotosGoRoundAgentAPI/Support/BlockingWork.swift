@@ -53,6 +53,33 @@ public enum BlockingWork {
         }
     }
 
+    /// Runs `body`, which is async, with every stretch of it that runs —
+    /// and of the async functions it calls — on a thread that is allowed to
+    /// block, and suspends the caller until it answers.
+    ///
+    /// For work that blocks and also waits properly: a widget's fetch, which
+    /// reads PhotoKit or walks a folder and may then wait on the on-device
+    /// model. **Off the caller's actor**: an async function of this project's
+    /// runs where it is called from, which for the app's preview is the main
+    /// actor. While `body` is suspended it holds no thread at all.
+    @concurrent
+    public static func run<T: Sendable>(
+        _ body: @escaping @Sendable @concurrent () async throws -> T
+    ) async throws -> T {
+        try await withTaskExecutorPreference(executor) { try await body() }
+    }
+
+    /// Runs each job it is given on `queue`.
+    private final class Executor: TaskExecutor, Sendable {
+        func enqueue(_ job: consuming ExecutorJob) {
+            let job = UnownedJob(job)
+            let executor = asUnownedTaskExecutor()
+            BlockingWork.queue.async { job.runSynchronously(on: executor) }
+        }
+    }
+
+    private static let executor = Executor()
+
     /// Runs `body` on a thread that is allowed to block, and does **not** wait
     /// for it.
     ///

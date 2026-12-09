@@ -9,12 +9,12 @@ struct FileSourceTests {
     let box = CGSize(width: 200, height: 200)
 
     @Test("It gives the file's own picture, made to fit the box")
-    func givesItsPicture() throws {
+    func givesItsPicture() async throws {
         let scratch = try ScratchFolder()
         let moon = try scratch.picture("moon.png", width: 800, height: 600)
         let written = scratch.url.appending(path: "written.heic")
 
-        let resize = try #require(try FileSource(file: moon).writePicture(fitting: box, to: written))
+        let resize = try await #require(try FileSource(file: moon).writePicture(fitting: box, to: written))
 
         #expect(resize.writtenWidth == 200)
         #expect(resize.writtenHeight == 150)
@@ -29,23 +29,23 @@ struct FileSourceTests {
     }
 
     @Test("A file that is no longer there cannot be read, which is not holding none")
-    func gone() throws {
+    func gone() async throws {
         let scratch = try ScratchFolder()
         let moon = scratch.url.appending(path: "moon.png")
         let source = FileSource(file: moon)
 
         #expect(throws: (any Error).self) { try source.pictureCount() }
-        #expect(throws: (any Error).self) {
-            try source.writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
+        await #expect(throws: (any Error).self) {
+            try await source.writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
         }
     }
 
     @Test("A file that is not a picture has nothing to show, which is not an error")
-    func notAPicture() throws {
+    func notAPicture() async throws {
         let scratch = try ScratchFolder()
         let notes = try scratch.text("notes.png")
 
-        let resize = try FileSource(file: notes)
+        let resize = try await FileSource(file: notes)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.heic"))
 
         #expect(resize == nil)

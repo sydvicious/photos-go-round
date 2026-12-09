@@ -10,13 +10,13 @@ struct PhotosSourceTests {
     let box = CGSize(width: 400, height: 400)
 
     @Test("A picture the library hands back is written as it came, and reported")
-    func writesWhatTheLibraryGave() throws {
+    func writesWhatTheLibraryGave() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         let library = FakeLibrary(collections: ["album": (width: 400, height: 300)])
 
         let resize = try #require(
-            try PhotosSource(collection: "album", library: library).writePicture(fitting: box, to: written))
+            try await PhotosSource(collection: "album", library: library).writePicture(fitting: box, to: written))
 
         let size = try #require(pixelSize(of: written))
         #expect(size.width == 400)
@@ -30,14 +30,14 @@ struct PhotosSourceTests {
     }
 
     @Test("Asked for its first picture, it writes the collection's first and not one picked at random")
-    func firstPicture() throws {
+    func firstPicture() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         var library = FakeLibrary(collections: ["album": (width: 400, height: 300)])
         library.first = (width: 200, height: 100)
 
         _ = try #require(
-            try PhotosSource(collection: "album", library: library, pick: .first)
+            try await PhotosSource(collection: "album", library: library, pick: .first)
                 .writePicture(fitting: box, to: written))
 
         let size = try #require(pixelSize(of: written))
@@ -46,23 +46,23 @@ struct PhotosSourceTests {
     }
 
     @Test("A collection with no pictures, or one that is gone, has nothing to write")
-    func nothingToWrite() throws {
+    func nothingToWrite() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         let library = FakeLibrary(collections: ["empty": nil])
 
-        #expect(try PhotosSource(collection: "empty", library: library).writePicture(fitting: box, to: written) == nil)
-        #expect(try PhotosSource(collection: "gone", library: library).writePicture(fitting: box, to: written) == nil)
+        #expect(try await PhotosSource(collection: "empty", library: library).writePicture(fitting: box, to: written) == nil)
+        #expect(try await PhotosSource(collection: "gone", library: library).writePicture(fitting: box, to: written) == nil)
         #expect(pixelSize(of: written) == nil)
     }
 
     @Test("A library that refuses is an error, not an empty answer")
-    func refusalIsReported() throws {
+    func refusalIsReported() async throws {
         let scratch = try ScratchFolder()
         let library = FakeLibrary(collections: ["album": (width: 40, height: 30)], refusing: true)
 
-        #expect(throws: FakeLibrary.Refused.self) {
-            try PhotosSource(collection: "album", library: library).writePicture(
+        await #expect(throws: FakeLibrary.Refused.self) {
+            try await PhotosSource(collection: "album", library: library).writePicture(
                 fitting: box, to: scratch.url.appending(path: "written.jpg"))
         }
     }
@@ -78,11 +78,11 @@ struct PhotosSourceTests {
     }
 
     @Test("Writing a picture does not say how many it holds: that is the library's to answer")
-    func writingDoesNotCount() throws {
+    func writingDoesNotCount() async throws {
         let scratch = try ScratchFolder()
         let library = FakeLibrary(collections: ["album": (width: 40, height: 30)], counts: ["album": 250])
 
-        let picked = try PhotosSource(collection: "album", library: library)
+        let picked = try await PhotosSource(collection: "album", library: library)
             .writePictureAndCount(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(picked.resize != nil)
@@ -155,13 +155,13 @@ struct PhotosSourceTests {
     /// is: weighed by its own size and kind, and in bands. `Plans/PGR Widgets
     /// - iOS.md`, *The Photos guard on the devices*.
     @Test("A photograph is taken from Photos as a file, shrunk from it, and the file let go")
-    func shrunkFromAFile() throws {
+    func shrunkFromAFile() async throws {
         let scratch = try ScratchFolder()
         let written = scratch.url.appending(path: "written.jpg")
         let library = CountingLibrary()
 
         let resize = try #require(
-            try PhotosSource(collection: "album", library: library).writePicture(fitting: box, to: written))
+            try await PhotosSource(collection: "album", library: library).writePicture(fitting: box, to: written))
 
         #expect(library.timesAsked == 1)
         #expect(resize.originalType == "photos")
@@ -173,7 +173,7 @@ struct PhotosSourceTests {
     }
 
     @Test("Too large for what is left just now, others are tried, and then it is refused for now")
-    func refusedForNow() throws {
+    func refusedForNow() async throws {
         let scratch = try ScratchFolder()
         let library = CountingLibrary()
         let skipped = Collected<Bool>()
@@ -183,7 +183,7 @@ struct PhotosSourceTests {
             skipped: { skipped.add(true) })
 
         do {
-            _ = try source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
+            _ = try await source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
             Issue.record("it was not refused")
         } catch PictureResizer.Failure.tooLarge(_, let ever) {
             #expect(!ever)
@@ -193,7 +193,7 @@ struct PhotosSourceTests {
     }
 
     @Test("One no widget could ever shrink is passed over, and the collection says so")
-    func refusedForGood() throws {
+    func refusedForGood() async throws {
         let scratch = try ScratchFolder()
         let skipped = Collected<Bool>()
         // A limit of 8 MB: 2 MB for a widget holding nothing else.
@@ -201,18 +201,18 @@ struct PhotosSourceTests {
             collection: "album", library: CountingLibrary(), resizer: Self.resizer(held: 6, of: 8),
             skipped: { skipped.add(true) })
 
-        #expect(try source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg")) == nil)
+        #expect(try await source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg")) == nil)
         #expect(!skipped.values.isEmpty)
     }
 
     @Test("The photographs picked with limited access are taken the same way")
-    func selectedPhotosToo() throws {
+    func selectedPhotosToo() async throws {
         let scratch = try ScratchFolder()
         let skipped = Collected<Bool>()
         let source = SelectedPhotosSource(
             library: CountingLibrary(), resizer: Self.resizer(held: 6, of: 8), skipped: { skipped.add(true) })
 
-        #expect(try source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg")) == nil)
+        #expect(try await source.writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg")) == nil)
         #expect(!skipped.values.isEmpty)
     }
 
@@ -241,11 +241,11 @@ struct PhotosSourceTests {
     }
 
     @Test("A photograph's name and when it was taken reach the line written before it is shrunk")
-    func nameReachesTheShrink() throws {
+    func nameReachesTheShrink() async throws {
         let scratch = try ScratchFolder()
         let library = NamedLibrary()
 
-        _ = try PhotosSource(collection: "album", library: library)
+        _ = try await PhotosSource(collection: "album", library: library)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(library.handedOver?.name == "IMG_1234.HEIC")
@@ -305,11 +305,11 @@ struct PhotosSourceTests {
     /// 2026-10-25, while one on the device took a tenth of a second. Syd, of
     /// passing over those and waiting longer: "do BOTH".
     @Test("A photograph only in iCloud is passed over for one on this device")
-    func onDeviceFirst() throws {
+    func onDeviceFirst() async throws {
         let scratch = try ScratchFolder()
         let library = CloudLibrary([.inICloud, .inICloud, .onDevice])
 
-        let resize = try PhotosSource(collection: "album", library: library)
+        let resize = try await PhotosSource(collection: "album", library: library)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize != nil)
@@ -317,11 +317,11 @@ struct PhotosSourceTests {
     }
 
     @Test("With none found on this device, the next is waited for from iCloud")
-    func thenFromICloud() throws {
+    func thenFromICloud() async throws {
         let scratch = try ScratchFolder()
         let library = CloudLibrary([.inICloud, .inICloud, .inICloud, .inICloud, .inICloud])
 
-        let resize = try PhotosSource(collection: "album", library: library)
+        let resize = try await PhotosSource(collection: "album", library: library)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize != nil)
@@ -329,11 +329,11 @@ struct PhotosSourceTests {
     }
 
     @Test("The first picture, wanted at once, is waited for from iCloud straight away")
-    func firstFromICloud() throws {
+    func firstFromICloud() async throws {
         let scratch = try ScratchFolder()
         let library = CloudLibrary([.inICloud])
 
-        let resize = try PhotosSource(collection: "album", library: library, pick: .first)
+        let resize = try await PhotosSource(collection: "album", library: library, pick: .first)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize != nil)
@@ -341,11 +341,11 @@ struct PhotosSourceTests {
     }
 
     @Test("The photographs a person picked are passed over the same way")
-    func selectedOnDeviceFirst() throws {
+    func selectedOnDeviceFirst() async throws {
         let scratch = try ScratchFolder()
         let library = CloudLibrary([.inICloud, .onDevice])
 
-        let resize = try SelectedPhotosSource(library: library)
+        let resize = try await SelectedPhotosSource(library: library)
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize != nil)
@@ -362,21 +362,21 @@ struct PhotosSourceTests {
     // MARK: Where a photograph came from
 
     @Test("A photograph says it came from Photos, by its identifier")
-    func origin() throws {
+    func origin() async throws {
         let scratch = try ScratchFolder()
 
-        let resize = try PhotosSource(collection: "album", library: IdentifiedLibrary())
+        let resize = try await PhotosSource(collection: "album", library: IdentifiedLibrary())
             .writePicture(fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize?.origin == .photo("ABC-123/L0/001"))
     }
 
     @Test("A photograph is written again from its identifier")
-    func writtenAgain() throws {
+    func writtenAgain() async throws {
         let scratch = try ScratchFolder()
         let library = IdentifiedLibrary()
 
-        let resize = try PhotosSource(collection: "album", library: library)
+        let resize = try await PhotosSource(collection: "album", library: library)
             .writePicture(.photo("ABC-123/L0/001"), fitting: box, to: scratch.url.appending(path: "written.jpg"))
 
         #expect(resize?.origin == .photo("ABC-123/L0/001"))
@@ -384,11 +384,11 @@ struct PhotosSourceTests {
     }
 
     @Test("A file is not Photos' to write again")
-    func notWrittenAgain() throws {
+    func notWrittenAgain() async throws {
         let scratch = try ScratchFolder()
 
         #expect(
-            try PhotosSource(collection: "album", library: IdentifiedLibrary())
+            try await PhotosSource(collection: "album", library: IdentifiedLibrary())
                 .writePicture(.file("/pictures/a.jpg"), fitting: box, to: scratch.url.appending(path: "w.jpg")) == nil)
     }
 

@@ -79,7 +79,7 @@ struct PhotoTimeline: AppIntentTimelineProvider {
                 WidgetLog.note(
                     "was every \(former.every.rawValue) seconds, \(former.framing.rawValue), showing its photograph again")
             }
-            return wake.pictures.turn(from: wake.sources, fitting: wake.box, after: former.map(wake.formerly))
+            return await wake.pictures.turn(from: wake.sources, fitting: wake.box, after: former.map(wake.formerly))
         }
         let face = turned ?? .noPhotos
         let showsPicture = if case .picture = face { true } else { false }
@@ -92,7 +92,7 @@ struct PhotoTimeline: AppIntentTimelineProvider {
         // One more for next time, without this one waiting for it. If the
         // system stops the wake first, the next one fetches for itself.
         if showsPicture {
-            Self.wakes.detached { wake.pictures.makeReady(from: wake.sources, fitting: wake.box) }
+            Self.wakes.detached { await wake.pictures.makeReady(from: wake.sources, fitting: wake.box) }
         }
         // And nobody waits for the tidying.
         Task.detached { Self.clearAway(placed: placed) }

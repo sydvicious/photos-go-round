@@ -35,12 +35,12 @@ struct BandsTests {
     }
 
     @Test("In bands, a picture comes out the size it does whole")
-    func theSameSize() throws {
+    func theSameSize() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("wide.jpg", width: 2000, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try banded.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        let resize = try await banded.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         #expect(resize.writtenWidth == 400)
         #expect(resize.writtenHeight == 200)
@@ -50,13 +50,13 @@ struct BandsTests {
     }
 
     @Test("Where one band meets the next there is no seam")
-    func noSeams() throws {
+    func noSeams() async throws {
         let scratch = try ScratchFolder()
         // One flat colour: any row that is not that colour is a seam.
         let original = try scratch.picture("flat.jpg", width: 1500, height: 1100)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try banded.write(original, fitting: CGSize(width: 300, height: 300), to: resized)
+        try await banded.write(original, fitting: CGSize(width: 300, height: 300), to: resized)
 
         let (bytes, width, height) = try pixels(of: resized)
         let first = Array(bytes[0..<3])
@@ -72,15 +72,15 @@ struct BandsTests {
     @Test(
         "A picture stored on its side or mirrored comes out the same way up in bands as it does whole",
         arguments: 1...8)
-    func theSameWayUp(orientation: Int) throws {
+    func theSameWayUp(orientation: Int) async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.cornered("stored.jpg", width: 400, height: 200, orientation: orientation)
         let inBands = scratch.url.appending(path: "bands.jpg")
         let asWhole = scratch.url.appending(path: "whole.jpg")
         let box = CGSize(width: 200, height: 200)
 
-        let bands = try banded.write(original, fitting: box, to: inBands)
-        let one = try whole.write(original, fitting: box, to: asWhole)
+        let bands = try await banded.write(original, fitting: box, to: inBands)
+        let one = try await whole.write(original, fitting: box, to: asWhole)
 
         #expect(bands.writtenWidth == one.writtenWidth)
         #expect(bands.writtenHeight == one.writtenHeight)
@@ -90,12 +90,12 @@ struct BandsTests {
     /// Orientation 6 is a phone held upright: the stored picture is turned a
     /// quarter clockwise to be seen, so its top left ends at the top right.
     @Test("A picture from a phone held upright is turned a quarter clockwise")
-    func aQuarterClockwise() throws {
+    func aQuarterClockwise() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.cornered("stored.jpg", width: 400, height: 200, orientation: 6)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try banded.write(original, fitting: CGSize(width: 200, height: 200), to: resized)
+        let resize = try await banded.write(original, fitting: CGSize(width: 200, height: 200), to: resized)
 
         #expect(resize.writtenWidth == 100)
         #expect(resize.writtenHeight == 200)

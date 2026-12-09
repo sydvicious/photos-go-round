@@ -69,7 +69,7 @@ public struct CachedPreviewPictures: PreviewPictures {
         return { onSkip(spec) }
     }
 
-    public func next(from sources: [SourceSpec], fitting box: CGSize) throws -> URL? {
+    public func next(from sources: [SourceSpec], fitting box: CGSize) async throws -> URL? {
         let cache = TinyCache(
             directory: folder(for: sources, fitting: box),
             source: source(for: sources), fitting: box, fillLimit: 1, onFetch: onFetch)
@@ -78,7 +78,7 @@ public struct CachedPreviewPictures: PreviewPictures {
         // album as often as a fault, and is asked again every few seconds, so
         // it is logged where it is not kept.
         do {
-            let file = try cache.take(upTo: 1, from: .now, every: 1).first?.file
+            let file = try await cache.take(upTo: 1, from: .now, every: 1).first?.file
             if file == nil {
                 Log.widget.info(
                     """
@@ -112,9 +112,9 @@ public struct CachedPreviewPictures: PreviewPictures {
     /// it was made from: the one on screen, at another size or framed
     /// another way. Nil when where it came from is not known, or its source
     /// cannot write it again.
-    public func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) throws -> URL? {
+    public func again(_ shown: URL, for sources: [SourceSpec], fitting box: CGSize) async throws -> URL? {
         guard let origin = TinyCache.origin(of: shown) else { return nil }
-        return try TinyCache(
+        return try await TinyCache(
             directory: folder(for: sources, fitting: box),
             source: source(for: sources), fitting: box, fillLimit: 1, onFetch: onFetch
         ).showAgain(origin)
@@ -127,12 +127,12 @@ public struct CachedPreviewPictures: PreviewPictures {
     /// Nothing fetched is no matter, since the next `next` fetches for
     /// itself. Photos not answering is thrown, so that whoever asked waits
     /// before asking again.
-    public func makeReady(from sources: [SourceSpec], fitting box: CGSize) throws {
+    public func makeReady(from sources: [SourceSpec], fitting box: CGSize) async throws {
         let cache = TinyCache(
             directory: folder(for: sources, fitting: box),
             source: source(for: sources), fitting: box, fillLimit: 1, onFetch: onFetch)
         do {
-            try cache.fill(to: 1)
+            try await cache.fill(to: 1)
         } catch let late as TimedOut {
             throw late
         } catch {}
@@ -142,7 +142,7 @@ public struct CachedPreviewPictures: PreviewPictures {
     /// gives a picture is the one. A source that cannot be read is passed
     /// over, as one with nothing in it is. One Photos did not answer for is
     /// not: the next would wait as long again, so that is thrown.
-    public func first(from sources: [SourceSpec], fitting box: CGSize) throws -> URL? {
+    public func first(from sources: [SourceSpec], fitting box: CGSize) async throws -> URL? {
         let folder = folder(for: sources, fitting: box)
         for spec in sources {
             guard
@@ -152,7 +152,7 @@ public struct CachedPreviewPictures: PreviewPictures {
             let cache = TinyCache(
                 directory: folder, source: source, fitting: box, fillLimit: 1, onFetch: onFetch)
             do {
-                if let file = try cache.take(upTo: 1, from: .now, every: 1).first?.file {
+                if let file = try await cache.take(upTo: 1, from: .now, every: 1).first?.file {
                     return file
                 }
             } catch let late as TimedOut {

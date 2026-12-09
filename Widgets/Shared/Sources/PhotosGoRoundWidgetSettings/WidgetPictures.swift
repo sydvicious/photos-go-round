@@ -83,7 +83,7 @@ public struct WidgetPictures: Sendable {
     public func turn(
         from sources: [SourceSpec], fitting box: CGSize, at now: @autoclosure () -> Date = .now,
         after former: WidgetPictures? = nil
-    ) -> WidgetFace.Content {
+    ) async -> WidgetFace.Content {
         guard !sources.isEmpty else { return .nothingChosen }
         // Left by a process ended while it shrank a photograph, at any size.
         // A process does one wake at a time, so no fetch is writing one now.
@@ -92,7 +92,12 @@ public struct WidgetPictures: Sendable {
         // Photos did not answer last time, and it is not yet time to ask.
         guard backoff.wait(at: now()) == nil else { return held(for: sources, fitting: box) }
         do {
-            let face = try again(after: former, for: sources, fitting: box) ?? asked(of: sources, fitting: box)
+            let face: WidgetFace.Content
+            if let again = try await again(after: former, for: sources, fitting: box) {
+                face = again
+            } else {
+                face = try await asked(of: sources, fitting: box)
+            }
             if backoff.failures > 0 {
                 backoff.answered()
                 backoff.write(to: asking)
@@ -128,11 +133,11 @@ public struct WidgetPictures: Sendable {
     /// wait starts.
     private func again(
         after former: WidgetPictures?, for sources: [SourceSpec], fitting box: CGSize
-    ) throws -> WidgetFace.Content? {
+    ) async throws -> WidgetFace.Content? {
         guard let former, let shown = former.pictures.last(for: sources, fitting: box) else { return nil }
         if pictures.last(for: sources, fitting: box) == shown { return .picture(shown) }
         do {
-            return try pictures.again(shown, for: sources, fitting: box).map { .picture($0) }
+            return try await pictures.again(shown, for: sources, fitting: box).map { .picture($0) }
         } catch let late as TimedOut {
             throw late
         } catch {
@@ -140,15 +145,15 @@ public struct WidgetPictures: Sendable {
         }
     }
 
-    private func asked(of sources: [SourceSpec], fitting box: CGSize) throws -> WidgetFace.Content {
+    private func asked(of sources: [SourceSpec], fitting box: CGSize) async throws -> WidgetFace.Content {
         // Nothing shown yet for these sources at this size: the quick
         // first picture.
         if pictures.last(for: sources, fitting: box) == nil,
-            let first = try pictures.first(from: sources, fitting: box)
+            let first = try await pictures.first(from: sources, fitting: box)
         {
             return .picture(first)
         }
-        if let next = try pictures.next(from: sources, fitting: box) {
+        if let next = try await pictures.next(from: sources, fitting: box) {
             return .picture(next)
         }
         return .noPhotos
@@ -253,12 +258,12 @@ public struct WidgetPictures: Sendable {
     /// answering here starts the wait as it does in `turn`.
     public func makeReady(
         from sources: [SourceSpec], fitting box: CGSize, at now: @autoclosure () -> Date = .now
-    ) {
+    ) async {
         guard !sources.isEmpty else { return }
         var backoff = RequestBackoff.read(from: asking)
         guard backoff.wait(at: now()) == nil else { return }
         do {
-            try pictures.makeReady(from: sources, fitting: box)
+            try await pictures.makeReady(from: sources, fitting: box)
         } catch {
             backoff.timedOut(at: now())
             backoff.write(to: asking)

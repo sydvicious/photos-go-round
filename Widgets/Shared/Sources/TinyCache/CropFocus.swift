@@ -105,6 +105,19 @@ public enum CropFocus: Equatable, Sendable {
             height: normalized.height * height)
     }
 
+    /// What was found in a small copy, on the picture drawn `x` times as wide
+    /// and `y` times as tall: a picture shrunk in bands is asked through one.
+    func scaled(x: Double, y: Double) -> CropFocus {
+        func onIt(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX * x, y: rect.minY * y, width: rect.width * x, height: rect.height * y)
+        }
+        return switch self {
+        case .faces(let faces): .faces(faces.map(onIt))
+        case .subject(let bounds): .subject(onIt(bounds))
+        case .middle: .middle
+        }
+    }
+
     /// For the log: `2 faces`, `the subject at 67,167 66x66`, `the middle`.
     var said: String {
         switch self {
