@@ -38,8 +38,3 @@ struct PhotoWidgetSettings: WidgetConfigurationIntent {
     @Parameter(title: "Pictures", default: .asInTheApp) var framing: WidgetFraming
 }
 
-/// What lets the system find the choices this extension offers, which are
-/// kept in the shared package.
-struct PhotoWidgetIntents: AppIntentsPackage {
-    static var includedPackages: [any AppIntentsPackage.Type] { [PhotoWidgetChoices.self] }
-}
