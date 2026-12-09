@@ -86,10 +86,10 @@ public struct TinyCache: Sendable {
     /// picture shown last where it is, so whoever asked can go on showing
     /// it. Photos not answering is such a throw, and the first of two chosen
     /// sources being empty is such a nothing. 2026-10-11.
-    public func take(upTo count: Int, from start: Date, every interval: TimeInterval) throws -> [Showing] {
+    public func take(upTo count: Int, from start: Date, every interval: TimeInterval) async throws -> [Showing] {
         try waitAgain(asOf: start)
         if try waiting().isEmpty {
-            _ = try fetchOne()
+            _ = try await fetchOne()
         }
         guard try !waiting().isEmpty else { return [] }
         try clearShown(asOf: start)
@@ -111,11 +111,11 @@ public struct TinyCache: Sendable {
     /// limit. One at a time, so a process killed part-way keeps what it has.
     /// - Returns: How many it added.
     @discardableResult
-    public func fill(to count: Int) throws -> Int {
+    public func fill(to count: Int) async throws -> Int {
         let wanted = min(count, fillLimit)
         var added = 0
         while try waiting().count < wanted {
-            guard try fetchOne() else { break }
+            guard try await fetchOne() else { break }
             added += 1
         }
         return added
@@ -123,10 +123,10 @@ public struct TinyCache: Sendable {
 
     /// A picture to show where nothing is being scheduled — the widget gallery,
     /// a preview in the app. It is not used up: a waiting picture still waits.
-    public func preview() throws -> URL? {
+    public func preview() async throws -> URL? {
         if let file = try waiting().first { return file }
         if let file = try pictures(in: shownFolder).last { return file }
-        try fill(to: 1)
+        try await fill(to: 1)
         return try waiting().first
     }
 
@@ -141,14 +141,10 @@ public struct TinyCache: Sendable {
     /// The picture `origin` names, written again at this cache's size and
     /// shown now: the one on screen, drawn again for another size or another
     /// framing. Nil when the source cannot write it again.
-    public func showAgain(_ origin: PictureOrigin) throws -> URL? {
+    public func showAgain(_ origin: PictureOrigin) async throws -> URL? {
         try FileManager.default.createDirectory(at: shownFolder, withIntermediateDirectories: true)
         let destination = shownFolder.appending(path: try nextName())
-        guard
-            let resize = try autoreleasepool(invoking: {
-                try source.writePicture(origin, fitting: box, to: destination)
-            })
-        else { return nil }
+        guard let resize = try await source.writePicture(origin, fitting: box, to: destination) else { return nil }
         try FileManager.default.setAttributes(
             [.modificationDate: Date.now], ofItemAtPath: destination.path(percentEncoded: false))
         try keep(resize.origin ?? origin, for: destination)
@@ -174,15 +170,15 @@ public struct TinyCache: Sendable {
 
     /// One picture from the source into `waiting`.
     /// - Returns: Whether a picture was added.
-    private func fetchOne() throws -> Bool {
+    private func fetchOne() async throws -> Bool {
         try FileManager.default.createDirectory(at: waitingFolder, withIntermediateDirectories: true)
-        // In a pool of its own, so that what a fetch made on the way is let go
-        // before the next one. Measured 2026-10-08: twenty Photos fetches in a
-        // row, in one wake, took the extension from 13 MB to 28 MB with nothing
-        // released between them.
+        // What a fetch makes on the way is let go before the next one, in
+        // pools of their own around Photos' fetch and the resizer's decoding
+        // and encoding: a pool cannot hold an `await`. Measured
+        // 2026-10-08: twenty Photos fetches in a row, in one wake, took the
+        // extension from 13 MB to 28 MB with nothing released between them.
         let destination = try nextWaitingFile()
-        guard let resize = try autoreleasepool(invoking: { try source.writePicture(fitting: box, to: destination) })
-        else { return false }
+        guard let resize = try await source.writePicture(fitting: box, to: destination) else { return false }
         if let origin = resize.origin { try? keep(origin, for: destination) }
         onFetch?(resize)
         return true

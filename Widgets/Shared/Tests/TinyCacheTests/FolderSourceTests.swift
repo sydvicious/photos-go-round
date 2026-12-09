@@ -82,12 +82,12 @@ struct FolderSourceTests {
     }
 
     @Test("It writes one of its pictures at the size that fits")
-    func writesAPicture() throws {
+    func writesAPicture() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("pictures/coin.jpg", width: 800, height: 400)
         let written = scratch.url.appending(path: "written.jpg")
 
-        let resize = try FolderSource(folder: scratch.url.appending(path: "pictures"))
+        let resize = try await FolderSource(folder: scratch.url.appending(path: "pictures"))
             .writePicture(fitting: CGSize(width: 40, height: 40), to: written)
 
         #expect(resize?.originalWidth == 800)
@@ -97,7 +97,7 @@ struct FolderSourceTests {
     }
 
     @Test("A file that will not decode is passed over for one that will")
-    func passesOverABadFile() throws {
+    func passesOverABadFile() async throws {
         let scratch = try ScratchFolder()
         try scratch.text("pictures/broken.jpg")
         try scratch.picture("pictures/coin.jpg")
@@ -106,18 +106,18 @@ struct FolderSourceTests {
         // Which of the two is tried first is chance; neither order may fail.
         for attempt in 0..<12 {
             let written = scratch.url.appending(path: "written-\(attempt).jpg")
-            #expect(try folder.writePicture(fitting: CGSize(width: 40, height: 40), to: written) != nil)
+            #expect(try await folder.writePicture(fitting: CGSize(width: 40, height: 40), to: written) != nil)
             #expect(pixelSize(of: written) != nil)
         }
     }
 
     @Test("A folder with nothing that decodes writes nothing, and says so")
-    func nothingDecodes() throws {
+    func nothingDecodes() async throws {
         let scratch = try ScratchFolder()
         try scratch.text("pictures/broken.jpg")
         let written = scratch.url.appending(path: "written.jpg")
 
-        let resize = try FolderSource(folder: scratch.url.appending(path: "pictures"))
+        let resize = try await FolderSource(folder: scratch.url.appending(path: "pictures"))
             .writePicture(fitting: CGSize(width: 40, height: 40), to: written)
 
         #expect(resize == nil)
@@ -175,14 +175,14 @@ struct FolderSourceTests {
     }
 
     @Test("Writing a picture also says how many the folder holds, since it walked all of them")
-    func writingCounts() throws {
+    func writingCounts() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("pictures/top.jpg")
         try scratch.picture("pictures/inside/second.png")
         try scratch.picture("pictures/inside/deeper/third.jpg")
         try scratch.text("pictures/notes.txt")
 
-        let picked = try FolderSource(folder: scratch.url.appending(path: "pictures"))
+        let picked = try await FolderSource(folder: scratch.url.appending(path: "pictures"))
             .writePictureAndCount(
                 fitting: CGSize(width: 40, height: 40), to: scratch.url.appending(path: "written.jpg"))
 
@@ -191,17 +191,17 @@ struct FolderSourceTests {
     }
 
     @Test("With nothing to write, it still says how many the folder holds")
-    func writingNothingCounts() throws {
+    func writingNothingCounts() async throws {
         let scratch = try ScratchFolder()
         try scratch.text("empty/notes.txt")
         try scratch.text("undecodable/broken.jpg")
         let written = scratch.url.appending(path: "written.jpg")
         let box = CGSize(width: 40, height: 40)
 
-        let empty = try FolderSource(folder: scratch.url.appending(path: "empty"))
+        let empty = try await FolderSource(folder: scratch.url.appending(path: "empty"))
             .writePictureAndCount(fitting: box, to: written)
         // By its name `broken.jpg` is a picture, which is how a count is taken.
-        let undecodable = try FolderSource(folder: scratch.url.appending(path: "undecodable"))
+        let undecodable = try await FolderSource(folder: scratch.url.appending(path: "undecodable"))
             .writePictureAndCount(fitting: box, to: written)
 
         #expect(empty.resize == nil)
@@ -213,11 +213,11 @@ struct FolderSourceTests {
     // MARK: Where a picture came from
 
     @Test("A file's picture says it came from that file")
-    func origin() throws {
+    func origin() async throws {
         let scratch = try ScratchFolder()
         let file = try scratch.picture("pictures/only.jpg")
 
-        let resize = try FolderSource(folder: scratch.url.appending(path: "pictures"))
+        let resize = try await FolderSource(folder: scratch.url.appending(path: "pictures"))
             .writePicture(fitting: CGSize(width: 40, height: 40), to: scratch.url.appending(path: "written.jpg"))
 
         // The path walking the folder finds, which may be spelled through
@@ -230,12 +230,12 @@ struct FolderSourceTests {
     }
 
     @Test("A file in the folder is written again from its path, at another size")
-    func writtenAgain() throws {
+    func writtenAgain() async throws {
         let scratch = try ScratchFolder()
         let file = try scratch.picture("pictures/only.jpg", width: 400, height: 300)
         let source = FolderSource(folder: scratch.url.appending(path: "pictures"))
 
-        let resize = try source.writePicture(
+        let resize = try await source.writePicture(
             .file(file.path(percentEncoded: false)), fitting: CGSize(width: 200, height: 200),
             to: scratch.url.appending(path: "written.jpg"))
 
@@ -244,7 +244,7 @@ struct FolderSourceTests {
     }
 
     @Test("A file outside the folder, or a photograph, is not this folder's to write again")
-    func notWrittenAgain() throws {
+    func notWrittenAgain() async throws {
         let scratch = try ScratchFolder()
         let outside = try scratch.picture("elsewhere/other.jpg")
         _ = try scratch.picture("pictures/only.jpg")
@@ -252,9 +252,9 @@ struct FolderSourceTests {
         let box = CGSize(width: 40, height: 40)
 
         #expect(
-            try source.writePicture(
+            try await source.writePicture(
                 .file(outside.path(percentEncoded: false)), fitting: box,
                 to: scratch.url.appending(path: "a.jpg")) == nil)
-        #expect(try source.writePicture(.photo("ABC"), fitting: box, to: scratch.url.appending(path: "b.jpg")) == nil)
+        #expect(try await source.writePicture(.photo("ABC"), fitting: box, to: scratch.url.appending(path: "b.jpg")) == nil)
     }
 }

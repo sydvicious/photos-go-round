@@ -30,6 +30,7 @@
       }
     },
     {
+      "parallelizable": false,
       "target": {
         "containerPath": "container:",
         "identifier": "TinyCacheMemoryTests",

@@ -145,14 +145,14 @@ final class StubSource: CountedSource, @unchecked Sendable {
     /// Fails when it is gone through.
     func failGoingThrough() { lock.withLock { failingGoingThrough = true } }
 
-    func writePictureGoingThrough(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
+    func writePictureGoingThrough(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
         let file: URL? = try lock.withLock {
             goneThrough += 1
             if failing || failingGoingThrough { throw Failed() }
             return foundGoingThrough
         }
         guard let file else { return nil }
-        return try PictureResizer().write(file, fitting: box, to: destination)
+        return try await PictureResizer().write(file, fitting: box, to: destination)
     }
 
     func pictureCount() throws -> Int {
@@ -165,19 +165,19 @@ final class StubSource: CountedSource, @unchecked Sendable {
 
     func writePictureAndCount(
         fitting box: CGSize, to destination: URL
-    ) throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
-        (try writePicture(fitting: box, to: destination), found)
+    ) async throws -> (resize: PictureResizer.Resize?, pictures: Int?) {
+        (try await writePicture(fitting: box, to: destination), found)
     }
 
     /// Writes a picture again from where it came from: one of its own files.
     func writePicture(
         _ origin: PictureOrigin, fitting box: CGSize, to destination: URL
-    ) throws -> PictureResizer.Resize? {
+    ) async throws -> PictureResizer.Resize? {
         guard case .file(let path) = origin, files.contains(URL(filePath: path)) else { return nil }
-        return try PictureResizer().write(URL(filePath: path), fitting: box, to: destination)
+        return try await PictureResizer().write(URL(filePath: path), fitting: box, to: destination)
     }
 
-    func writePicture(fitting box: CGSize, to destination: URL) throws -> PictureResizer.Resize? {
+    func writePicture(fitting box: CGSize, to destination: URL) async throws -> PictureResizer.Resize? {
         let file: URL? = try lock.withLock {
             asked += 1
             if failing || failingToWrite { throw Failed() }
@@ -186,7 +186,7 @@ final class StubSource: CountedSource, @unchecked Sendable {
             return files[next % files.count]
         }
         guard let file else { return nil }
-        return try PictureResizer().write(file, fitting: box, to: destination)
+        return try await PictureResizer().write(file, fitting: box, to: destination)
     }
 }
 

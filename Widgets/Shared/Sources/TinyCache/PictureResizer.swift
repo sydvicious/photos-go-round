@@ -75,6 +75,10 @@ public struct PictureResizer: Sendable {
     /// What the process holds, and what it has left of its limit.
     private let memory: @Sendable () -> Footprint.Reading?
 
+    /// What the process holds and has left, when whether to ask Vision is
+    /// reckoned apart from `memory`; nil when it is not.
+    let askingMemory: (@Sendable () -> Footprint.Reading?)?
+
     /// How the picture written sits in the box it is written for.
     public let framing: Framing
 
@@ -91,6 +95,9 @@ public struct PictureResizer: Sendable {
     ///     be.
     ///   - memory: What the process holds and has left. A test hands over a
     ///     reading of its own.
+    ///   - askingMemory: What whether to draw a small copy and ask Vision is
+    ///     reckoned against, when that is not `memory`: the app's preview
+    ///     reckons as a widget and asks against the app's own.
     ///   - framing: How the picture written sits in its box. Fit and Actual
     ///     Size write the same file; Fill writes one in the box's shape.
     ///   - finding: What a filled picture is cropped toward: its faces, or
@@ -98,12 +105,14 @@ public struct PictureResizer: Sendable {
     public init(
         bandsAbove: Int = 1_000_000, bandBytes: Int = 2 * 1_048_576,
         memory: @escaping @Sendable () -> Footprint.Reading? = { Footprint.now() },
+        askingMemory: (@Sendable () -> Footprint.Reading?)? = nil,
         framing: Framing = .fit,
         finding: @escaping @Sendable (CGImage) -> CropFocus = { CropFocus.found(in: $0) }
     ) {
         self.bandsAbove = bandsAbove
         self.bandBytes = bandBytes
         self.memory = memory
+        self.askingMemory = askingMemory
         self.framing = framing
         self.finding = finding
     }
@@ -111,7 +120,8 @@ public struct PictureResizer: Sendable {
     /// The same resizer, writing for `framing`.
     public func framed(_ framing: Framing) -> PictureResizer {
         PictureResizer(
-            bandsAbove: bandsAbove, bandBytes: bandBytes, memory: memory, framing: framing, finding: finding)
+            bandsAbove: bandsAbove, bandBytes: bandBytes, memory: memory, askingMemory: askingMemory,
+            framing: framing, finding: finding)
     }
 
     /// The kinds that are shrunk in one piece whatever their size. In bands a
@@ -133,11 +143,15 @@ public struct PictureResizer: Sendable {
     /// process it is in has: it reckons as an extension holding nothing else
     /// does. For the app's preview, which is of a widget and has gigabytes
     /// of its own. Syd, 2026-10-12: "the preview should use the exact same
-    /// methodology as the widgets".
+    /// methodology as the widgets". **Whether to ask Vision is reckoned
+    /// against the app's own memory**, so the preview shows what it finds.
+    /// Syd, 2026-12-08.
     public static var asAWidget: PictureResizer {
-        PictureResizer(memory: {
-            Footprint.Reading(footprint: heldIdle, resident: heldIdle, left: widgetLimit - heldIdle)
-        })
+        PictureResizer(
+            memory: {
+                Footprint.Reading(footprint: heldIdle, resident: heldIdle, left: widgetLimit - heldIdle)
+            },
+            askingMemory: { Footprint.now() })
     }
 
     /// The fraction a picture is decoded at where its format allows: an
@@ -237,7 +251,7 @@ public struct PictureResizer: Sendable {
     @discardableResult
     public func write(
         _ original: URL, fitting box: CGSize, to destination: URL, named name: String? = nil, taken: String? = nil
-    ) throws -> Resize {
+    ) async throws -> Resize {
         let unread = [kCGImageSourceShouldCache: false] as CFDictionary
         guard
             let source = CGImageSourceCreateWithURL(original as CFURL, unread),
@@ -310,7 +324,7 @@ public struct PictureResizer: Sendable {
         let wantedWidth = wanted.width
         let wantedHeight = wanted.height
         // Where in the picture, at the size it is drawn, the crop is.
-        let crop = fills ? Self.middle(ofWidth: wantedWidth, height: wantedHeight, shapedLike: box) : nil
+        var crop = fills ? Self.middle(ofWidth: wantedWidth, height: wantedHeight, shapedLike: box) : nil
         // Said before it starts: a picture that ends the extension never
         // reaches the line a fetch writes when it ends. Read on an iPad,
         // 2026-10-12, where two processes were ended with nothing to say
@@ -325,11 +339,31 @@ public struct PictureResizer: Sendable {
             \(reading.map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
             """)
 
+        // What ImageIO makes is let go in pools of their own. `TinyCache`'s
+        // `fetchOne`.
         var image: CGImage
         if inBands {
-            let drawn = try self.inBands(
-                source, orientation: orientation, fraction: fraction, width: wantedWidth, height: wantedHeight,
-                crop: crop)
+            // Only the crop is drawn, so what to crop toward is asked of a
+            // small copy of the whole, drawn in bands first. While it is asked,
+            // the copy is what is held: the shrink's bands come afterwards.
+            // Syd, 2026-12-08.
+            if fills, let copy = try smallCopy(
+                source, orientation: orientation, width: width, height: height, type: type, beyond: needed,
+                with: askingReading(reading))
+            {
+                let found = focus(in: copy, beyond: Self.bytes(of: copy), with: askingReading(reading))
+                crop = Self.crop(
+                    ofWidth: wantedWidth, height: wantedHeight, shapedLike: box,
+                    toward: found.scaled(
+                        x: Double(wantedWidth) / Double(copy.width), y: Double(wantedHeight) / Double(copy.height)))
+                logCropped(toward: found)
+            }
+            let crop = crop
+            let drawn = try autoreleasepool {
+                try self.inBands(
+                    source, orientation: orientation, fraction: fraction, width: wantedWidth, height: wantedHeight,
+                    crop: crop)
+            }
             guard let drawn else { throw Failure.notAPicture(original) }
             image = drawn
         } else {
@@ -339,37 +373,26 @@ public struct PictureResizer: Sendable {
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: longestSide,
             ]
-            guard let whole = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            guard
+                let whole = autoreleasepool(invoking: {
+                    CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                })
+            else {
                 throw Failure.notAPicture(original)
             }
             image = whole
             // Cropped from what came back, which may be a pixel or so from
             // the size asked for.
             if fills {
-                // Vision comes on top of the shrink, so it is asked only when
-                // both fit in what was left.
-                let visionFits = reading?.left.map { needed + Self.visionNeeds <= $0 } ?? true
-                if !visionFits {
-                    Log.widget.notice(
-                        """
-                        \(Log.widgetsTag, privacy: .public) not asking Vision: with the shrink it needs about \
-                        \((needed + Self.visionNeeds) / 1_048_576) MB\
-                        \(reading.map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
-                        """)
-                }
-                let focus = visionFits ? finding(whole) : .middle
+                let focus = focus(in: whole, beyond: needed, with: askingReading(reading))
                 let crop = Self.crop(ofWidth: whole.width, height: whole.height, shapedLike: box, toward: focus)
-                Log.widget.notice(
-                    """
-                    \(Log.widgetsTag, privacy: .public) cropped toward \(focus.said, privacy: .public)\
-                    \(memory().map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
-                    """)
+                logCropped(toward: focus)
                 guard let cropped = Self.drawn(whole, cutTo: crop) else { throw Failure.notAPicture(original) }
                 image = cropped
             }
         }
 
-        try Self.encode(image, to: destination)
+        try autoreleasepool { try Self.encode(image, to: destination) }
         return Resize(
             originalType: type,
             originalWidth: Int(width), originalHeight: Int(height),
@@ -378,6 +401,68 @@ public struct PictureResizer: Sendable {
             writtenBytes: Self.byteCount(of: destination),
             origin: .file(original.path(percentEncoded: false)))
     }
+
+    /// What a filled picture is cropped toward, found in `image`: what
+    /// Vision finds, or else the middle. **Vision is asked only when it
+    /// fits**, on top of `needed`, in what `reading` says is left.
+    private func focus(in image: CGImage, beyond needed: Int64, with reading: Footprint.Reading?) -> CropFocus {
+        let visionFits = reading?.left.map { needed + Self.visionNeeds <= $0 } ?? true
+        if !visionFits {
+            Log.widget.notice(
+                """
+                \(Log.widgetsTag, privacy: .public) not asking Vision: it needs about \
+                \((needed + Self.visionNeeds) / 1_048_576) MB\
+                \(reading.map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
+                """)
+        }
+        return visionFits ? finding(image) : .middle
+    }
+
+    /// What whether to ask is reckoned against: `askingMemory` read now,
+    /// where there is one, or else `reading`.
+    private func askingReading(_ reading: Footprint.Reading?) -> Footprint.Reading? {
+        guard let askingMemory else { return reading }
+        return askingMemory()
+    }
+
+    private func logCropped(toward focus: CropFocus) {
+        Log.widget.notice(
+            """
+            \(Log.widgetsTag, privacy: .public) cropped toward \(focus.said, privacy: .public)\
+            \(memory().map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
+            """)
+    }
+
+    /// The whole of a picture shrunk in bands, no more than
+    /// `CropFocus.shownSide` on its long side, drawn in bands itself: what
+    /// Vision is asked of. **Nil when it does not fit** on top
+    /// of `needed`, and then the crop is the middle.
+    private func smallCopy(
+        _ source: CGImageSource, orientation: Int, width: Double, height: Double, type: String,
+        beyond needed: Int64, with reading: Footprint.Reading?
+    ) throws -> CGImage? {
+        let small = Self.sized(
+            width: width, height: height, scale: min(1, Double(CropFocus.shownSide) / max(width, height)))
+        let copyNeeds = Int64(small.pixels * 4)
+        if let reading, let left = reading.left, needed + copyNeeds > left {
+            Log.widget.notice(
+                """
+                \(Log.widgetsTag, privacy: .public) not drawing a small copy to ask: with the shrink it needs \
+                about \((needed + copyNeeds) / 1_048_576) MB, \
+                \(Footprint.againstLimit(reading), privacy: .public)
+                """)
+            return nil
+        }
+        return try autoreleasepool {
+            try inBands(
+                source, orientation: orientation,
+                fraction: Self.fraction(of: max(width, height), for: small.longestSide, type: type),
+                width: small.width, height: small.height)
+        }
+    }
+
+    /// What a decoded picture holds, at four bytes a pixel.
+    static func bytes(of image: CGImage) -> Int64 { Int64(image.width * image.height * 4) }
 
     /// A picture's size once it is shrunk, in whole pixels.
     struct Sized: Equatable {

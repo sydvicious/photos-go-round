@@ -10,8 +10,8 @@ and the windows: *The wallpaper, the screensaver and the windows*.
 
 **A plan, with Phases 1 and 4 and part of Phase 3 built.** Fit, Fill and Actual Size are set in
 the app, and in each widget's Edit Widget too, on iOS and on the Mac. On Syd's phone, a widget
-filled from a HEIC crops toward faces, or else the subject; a picture shrunk in bands is still
-cropped about the middle. Not yet tried on the iPad, or on the Mac's desktop. Every decision in the plan is Syd's, 2026-10-25, or agreed by him.
+filled from a HEIC crops toward faces, or else the subject; a picture shrunk in bands is asked
+through a small copy of it, built and not yet tried on a device. Not yet tried on the iPad, or on the Mac's desktop. Every decision in the plan is Syd's, 2026-10-25, or agreed by him.
 What is still to be found out is under *TODO*.
 
 # Rationale
@@ -38,10 +38,8 @@ widgets working as they do today until the setting is changed.
     file is the widget's shape at its pixels, and `WidgetFace` draws it as it draws any picture.
     *The crop is made when the picture is written*. At Actual Size, `WidgetFace` draws a picture
     no larger than its own pixels.
-  - Cropped toward faces, or else the subject, for a picture shrunk in one piece (built); for one
-    shrunk in bands, still about the middle. *Fit or fill*.
-  - Whether a local model finds faces or the subject better than Vision, looked into apart from
-    the build. *A local model for the crop*.
+  - Cropped toward faces, or else the subject, for a picture shrunk in one piece (built), and for
+    one shrunk in bands through a small copy of it (built). *Fit or fill*.
   - The cache folders are named for the setting: `systemMedium-300-fill`, `1014x474-fill`. Fit and
     Actual Size write the same pictures, and keep the folders there were before.
   - A control for it on the settings screen, *Fit*, *Fill*, *Actual Size*, in a *Pictures* section
@@ -80,16 +78,10 @@ widgets working as they do today until the setting is changed.
 
 # TODO
 
-- Look into a local model for faces or the subject. *A local model for the crop*.
 - Find out what the app is told on an iPad, and on the iPhone Duo, when it is on screen and not
   in focus, and when the Duo's cover closes. *When the app gives up focus*.
 - Try Fill on the iPad, whose widget is held to 30 MB: whether Vision ever fits there, and what
   is covered smaller. *Fit or fill*.
-- Decide how a picture shrunk in bands is cropped toward faces, when only its crop is ever drawn.
-  *Fit or fill*.
-- Decide whether the app's preview reckons against the device's own widget limit. Reckoned as a
-  30 MB widget, it fits a Large where the phone's widget fills, and never asks Vision. *Fit or
-  fill*.
 - Try Edit Widget on the Mac's desktop: whether it lists *Change Every* and *Pictures*, and
   whether a widget placed before it had settings goes on changing. *On the Mac*.
 - Find out whether an iOS widget set to Fill keeps it, now that its choices are kept in the
@@ -138,8 +130,19 @@ widgets working as they do today until the setting is changed.
     (`PictureResizer.visionNeeds`): on Syd's phone a fill from a HEIC added 8 to 26 MB with
     Vision, and two processes were ended asking it on top of a large fill. When the shrink and
     Vision do not fit in what is left, the crop is the middle.
-  - **Only for a picture shrunk in one piece.** One shrunk in bands has only its crop drawn, so
-    there is no covering picture to ask; it is cropped about the middle. *TODO*.
+  - **A picture shrunk in bands is asked through a small copy of it.** It has only its crop
+    drawn, so there is no covering picture to ask: the whole photograph is drawn first in bands,
+    no more than 512 pixels on its long side, Vision is asked of that, and
+    the bands are drawn with the crop it gives. Syd, 2026-12-08, chose that over leaving bands
+    about the middle, which left most photographs, JPEGs of more than a million pixels, to the
+    middle.
+  - **Asked in bands, the guard counts what is held while asking**: the small copy, and not the
+    shrink, whose bands are drawn afterwards. Drawing the small copy is reckoned as the shrink.
+  - **The app's preview asks against the app's own memory.** Which pictures it shows, and at what
+    size, are still reckoned as a 30 MB widget's (`PictureResizer.asAWidget`); only whether to
+    draw the small copy and ask Vision is reckoned against what the app itself has
+    left. Syd, 2026-12-08, chose both over counting the shrink while asking, which with the
+    preview reckoned as a widget refused Vision for every JPEG in bands.
   - **In a simulator, Vision runs on the CPU.** Left to choose, it failed there: "Could not create
     inference context".
 - **One view still draws both.** `WidgetFace` takes the setting, so what the preview shows is
@@ -264,17 +267,13 @@ widgets working as they do today until the setting is changed.
 
 *A local model for the crop*
 
-- **To be looked into: a local model finding faces or the subject.** Syd, 2026-10-25: "We should
-  investigate using local LLM to find faces or subject". Vision is the plan until then.
-- **Not in a widget.** An extension is held to 30 MB, which no model of that kind fits in. It
-  would run in the app, or the Mac's agent, ahead of a widget, and the region it finds would be
-  written with the picture's size into the widget caches' databases, or the agent's library.
-  **In the app it reaches only the pictures the app has seen**: a widget runs for months with the
-  app never opened (*Fit or fill*). The Mac's agent runs all the time, so there it would serve
-  every picture.
-- **What to compare, against Vision:** how well it frames, how long it takes, the memory, and the
-  battery. What on-device models there are to try, and whether Apple's own takes pictures on
-  iOS 27, is not known.
+- **Apple's on-device model is not used: it cannot say where things are.** Asked on macOS 27,
+  2026-12-08, through an image attachment in a FoundationModels prompt, for the group of people
+  as fractions of the photograph, its crops missed the people in Syd's photographs. Asked where a
+  white square on grey was, at four known places, it found one; its answers came in round
+  fractions and in no one convention. Syd, 2026-12-08, chose taking it out and keeping Vision
+  over reading its answers as centres, over Vision's rectangles of whole people, and over keeping
+  it switched off behind an expected failure.
 
 *In Edit Widget*
 
@@ -436,7 +435,7 @@ widgets working as they do today until the setting is changed.
   The surface then draws it whole, as now.
   - **The agent finds the crop region on the Mac, with no extension's limit.** Vision runs where
     the agent shrinks the photograph, and the region is kept with the photograph's size in its
-    library, as for the widgets. The local model, if it is better, runs there too.
+    library, as for the widgets.
 - **The shape is picked from what is queued.** Asked for a shape, the agent serves the first
   queued photograph of it, by the sizes kept in its library, and the first of any shape when none
   is. A photograph whose size is not yet known is taken as the right shape, as for the widgets.

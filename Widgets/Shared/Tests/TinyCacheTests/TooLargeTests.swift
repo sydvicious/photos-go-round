@@ -194,14 +194,14 @@ struct TooLargeTests {
     // MARK: Refusing
 
     @Test("A picture that could not be shrunk inside the limit by any wake is refused, and nothing is written")
-    func refusedForGood() throws {
+    func refusedForGood() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.png", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(memory: Self.memory(held: 6, of: 22))
 
-        #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
-            try resizer.write(original, fitting: box, to: resized)
+        await #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
+            try await resizer.write(original, fitting: box, to: resized)
         }
         #expect(byteCount(of: resized) == nil)
     }
@@ -212,44 +212,44 @@ struct TooLargeTests {
     /// counting it so: "1". `Plans/PGR Widgets - iOS.md`, *The iPad
     /// overnight with every source*.
     @Test("A picture reckoned at more than 18 MB of a widget's 30 is refused for good")
-    func refusedForGoodAboveEighteen() throws {
+    func refusedForGoodAboveEighteen() async throws {
         let scratch = try ScratchFolder()
         // Decoded at its own size: 6.1 MB, and 14 MB more.
         let original = try scratch.picture("wide.png", width: 1600, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(memory: Self.memory(held: 20, of: 30))
 
-        #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
-            try resizer.write(original, fitting: box, to: resized)
+        await #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
+            try await resizer.write(original, fitting: box, to: resized)
         }
     }
 
     @Test("One that an extension holding less could shrink is refused only for now")
-    func refusedForNow() throws {
+    func refusedForNow() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.png", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(memory: Self.memory(held: 30, of: 44))
 
-        #expect(throws: PictureResizer.Failure.tooLarge(original, ever: false)) {
-            try resizer.write(original, fitting: box, to: resized)
+        await #expect(throws: PictureResizer.Failure.tooLarge(original, ever: false)) {
+            try await resizer.write(original, fitting: box, to: resized)
         }
     }
 
     @Test("A JPEG of the same size is shrunk in the same memory")
-    func aJPEGIsNotRefused() throws {
+    func aJPEGIsNotRefused() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.jpg", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(memory: Self.memory(held: 6, of: 22))
 
-        let resize = try resizer.write(original, fitting: box, to: resized)
+        let resize = try await resizer.write(original, fitting: box, to: resized)
 
         #expect(resize.writtenHeight == 756)
     }
 
     @Test("Where the kernel tells of no limit, nothing is refused")
-    func noLimitNoRefusal() throws {
+    func noLimitNoRefusal() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.png", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
@@ -257,7 +257,7 @@ struct TooLargeTests {
             Footprint.Reading(footprint: 900 * Self.megabyte, resident: 900 * Self.megabyte)
         })
 
-        #expect(try resizer.write(original, fitting: box, to: resized).writtenHeight == 756)
+        #expect(try await resizer.write(original, fitting: box, to: resized).writtenHeight == 756)
     }
 
     // MARK: As a widget would
@@ -266,23 +266,23 @@ struct TooLargeTests {
     /// widget. Syd, 2026-10-12: "the preview should use the exact same
     /// methodology as the widgets".
     @Test("Judging as a widget would, a picture no widget could shrink is refused, whatever the process has")
-    func asAWidgetRefuses() throws {
+    func asAWidgetRefuses() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.png", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
-            try PictureResizer.asAWidget.write(original, fitting: box, to: resized)
+        await #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
+            try await PictureResizer.asAWidget.write(original, fitting: box, to: resized)
         }
     }
 
     @Test("Judging as a widget would, a picture a widget can shrink is shrunk")
-    func asAWidgetShrinks() throws {
+    func asAWidgetShrinks() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.jpg", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        #expect(try PictureResizer.asAWidget.write(original, fitting: box, to: resized).writtenHeight == 756)
+        #expect(try await PictureResizer.asAWidget.write(original, fitting: box, to: resized).writtenHeight == 756)
     }
 
     // MARK: Each kind, judged as a widget
@@ -297,24 +297,24 @@ struct TooLargeTests {
     /// HEIC: "add the code for TIFF and HEIC with good unit tests".
     /// `Plans/PGR Widgets - iOS.md`, *The guard*.
     @Test("Judging as a widget would, a TIFF too large for the extra large widget is refused for good there")
-    func aTIFFRefusedForTheExtraLarge() throws {
+    func aTIFFRefusedForTheExtraLarge() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("scan.tiff", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
-            try PictureResizer.asAWidget.write(original, fitting: box, to: resized)
+        await #expect(throws: PictureResizer.Failure.tooLarge(original, ever: true)) {
+            try await PictureResizer.asAWidget.write(original, fitting: box, to: resized)
         }
         #expect(byteCount(of: resized) == nil)
     }
 
     @Test("Judging as a widget would, the same TIFF is shrunk for the large widget")
-    func aTIFFShrunkForTheLarge() throws {
+    func aTIFFShrunkForTheLarge() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("scan.tiff", width: 4000, height: 3000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try PictureResizer.asAWidget.write(original, fitting: large, to: resized)
+        let resize = try await PictureResizer.asAWidget.write(original, fitting: large, to: resized)
 
         #expect(resize.originalType == "public.tiff")
         #expect(resize.writtenWidth == 757)
@@ -326,12 +326,12 @@ struct TooLargeTests {
     /// a widget at rest can always start on one. Measured on a Mac up to 49
     /// million pixels.
     @Test("Judging as a widget would, a HEIC is shrunk for the extra large widget, in one piece")
-    func aHEICShrunkForTheExtraLarge() throws {
+    func aHEICShrunkForTheExtraLarge() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("photo.heic", width: 4032, height: 3024)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try PictureResizer.asAWidget.write(original, fitting: box, to: resized)
+        let resize = try await PictureResizer.asAWidget.write(original, fitting: box, to: resized)
 
         #expect(resize.originalType == "public.heic")
         #expect(resize.writtenHeight == 756)
@@ -349,7 +349,7 @@ struct TooLargeTests {
     }
 
     @Test("A folder of TIFFs too large for the widget passes each over for good, and says which")
-    func aFolderOfTIFFsPassesOver() throws {
+    func aFolderOfTIFFsPassesOver() async throws {
         let scratch = try ScratchFolder()
         let first = try scratch.picture("pictures/one.tiff", width: 4000, height: 3000)
         let second = try scratch.picture("pictures/two.tif", width: 4000, height: 3000)
@@ -358,7 +358,7 @@ struct TooLargeTests {
             folder: scratch.url.appending(path: "pictures"), resizer: .asAWidget,
             skipped: { skipped.add($0) })
 
-        #expect(try source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
+        #expect(try await source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
         #expect(
             Set(skipped.values.map(\.lastPathComponent)) == [first.lastPathComponent, second.lastPathComponent])
     }
@@ -366,7 +366,7 @@ struct TooLargeTests {
     // MARK: Passing over
 
     @Test("A folder passes a refused picture over for another, and says so when no wake could show it")
-    func aFolderPassesOver() throws {
+    func aFolderPassesOver() async throws {
         let scratch = try ScratchFolder()
         let large = try scratch.picture("pictures/large.png", width: 4000, height: 3000)
         try scratch.picture("pictures/small.jpg", width: 800, height: 600)
@@ -385,7 +385,7 @@ struct TooLargeTests {
             let resized = scratch.url.appending(path: "out/resized-\(turn).jpg")
             try FileManager.default.createDirectory(
                 at: resized.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let resize = try #require(try source.writePicture(fitting: box, to: resized))
+            let resize = try #require(try await source.writePicture(fitting: box, to: resized))
             #expect(resize.originalWidth == 800)
         }
         #expect(!skipped.values.isEmpty)
@@ -393,7 +393,7 @@ struct TooLargeTests {
     }
 
     @Test("One refused only for now is passed over and nothing is said")
-    func aFolderSaysNothingForNow() throws {
+    func aFolderSaysNothingForNow() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("pictures/large.png", width: 4000, height: 3000)
         let skipped = Collected<URL>()
@@ -402,12 +402,12 @@ struct TooLargeTests {
             resizer: PictureResizer(memory: Self.memory(held: 30, of: 44)),
             skipped: { skipped.add($0) })
 
-        #expect(try source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
+        #expect(try await source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
         #expect(skipped.values.isEmpty)
     }
 
     @Test("Gone through for a picture, a folder passes a refused one over too")
-    func goingThroughPassesOver() throws {
+    func goingThroughPassesOver() async throws {
         let scratch = try ScratchFolder()
         try scratch.picture("pictures/large.png", width: 4000, height: 3000)
         let skipped = Collected<URL>()
@@ -417,12 +417,12 @@ struct TooLargeTests {
             skipped: { skipped.add($0) })
 
         let resized = scratch.url.appending(path: "resized.jpg")
-        #expect(try source.writePictureGoingThrough(fitting: box, to: resized) == nil)
+        #expect(try await source.writePictureGoingThrough(fitting: box, to: resized) == nil)
         #expect(skipped.values.count == 1)
     }
 
     @Test("A file chosen by itself and refused gives no picture, and says so")
-    func aFileGivesNone() throws {
+    func aFileGivesNone() async throws {
         let scratch = try ScratchFolder()
         let large = try scratch.picture("large.png", width: 4000, height: 3000)
         let skipped = Collected<URL>()
@@ -430,7 +430,7 @@ struct TooLargeTests {
             file: large, resizer: PictureResizer(memory: Self.memory(held: 6, of: 22)),
             skipped: { skipped.add($0) })
 
-        #expect(try source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
+        #expect(try await source.writePicture(fitting: box, to: scratch.url.appending(path: "resized.jpg")) == nil)
         #expect(skipped.values == [large])
     }
 }

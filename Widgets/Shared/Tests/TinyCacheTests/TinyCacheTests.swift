@@ -27,10 +27,10 @@ struct TinyCacheTests {
     }
 
     @Test("The picture shown last can be had again, without asking the source")
-    func lastShown() throws {
+    func lastShown() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        let shown = try cache.take(upTo: 1, from: noon, every: 60)
+        let shown = try await cache.take(upTo: 1, from: noon, every: 60)
 
         let last = try cache.lastShown()
 
@@ -40,30 +40,30 @@ struct TinyCacheTests {
     }
 
     @Test("When the source gives no next picture, the one shown last is still kept")
-    func lastShownKeptWhenTheSourceFails() throws {
+    func lastShownKeptWhenTheSourceFails() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        let shown = try cache.take(upTo: 1, from: noon, every: 60)
+        let shown = try await cache.take(upTo: 1, from: noon, every: 60)
         source.fail()
 
-        #expect(throws: StubSource.Failed.self) { try cache.take(upTo: 1, from: noon + 60, every: 60) }
+        await #expect(throws: StubSource.Failed.self) { try await cache.take(upTo: 1, from: noon + 60, every: 60) }
 
         #expect(try cache.lastShown()?.lastPathComponent == shown.first?.file.lastPathComponent)
         #expect(try cache.lastShown() != nil)
     }
 
     @Test("A source with no picture to give leaves the one shown last where it is")
-    func lastShownKeptWhenTheSourceHasNone() throws {
+    func lastShownKeptWhenTheSourceHasNone() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
-        let shown = try cache.take(upTo: 1, from: noon, every: 60)
+        let shown = try await cache.take(upTo: 1, from: noon, every: 60)
         // Another source, with nothing in it, asked through the same folder:
         // as when the first of two chosen sources is empty.
         let empty = TinyCache(
             directory: scratch.url.appending(path: "cache", directoryHint: .isDirectory),
             source: StubSource([]), fitting: box, fillLimit: 20)
 
-        #expect(try empty.take(upTo: 1, from: noon + 60, every: 60).isEmpty)
+        #expect(try await empty.take(upTo: 1, from: noon + 60, every: 60).isEmpty)
 
         #expect(try cache.lastShown()?.lastPathComponent == shown.first?.file.lastPathComponent)
         #expect(try cache.lastShown() != nil)
@@ -79,11 +79,11 @@ struct TinyCacheTests {
     }
 
     @Test("With nothing cached, the first picture comes straight from the source")
-    func worksWithNoCache() throws {
+    func worksWithNoCache() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
 
-        let showings = try cache.take(upTo: 20, from: noon, every: 60)
+        let showings = try await cache.take(upTo: 20, from: noon, every: 60)
 
         #expect(showings.count == 1)
         #expect(showings.first?.date == noon)
@@ -92,46 +92,46 @@ struct TinyCacheTests {
     }
 
     @Test("Keeping one more leaves exactly one picture waiting")
-    func keepsOneMore() throws {
+    func keepsOneMore() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
 
-        let added = try cache.fill(to: 1)
+        let added = try await cache.fill(to: 1)
 
         #expect(added == 1)
         #expect(try cache.waiting().count == 1)
     }
 
     @Test("Filling a cache that already holds enough fetches nothing")
-    func fillIsIdempotent() throws {
+    func fillIsIdempotent() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        try cache.fill(to: 2)
+        try await cache.fill(to: 2)
 
-        let added = try cache.fill(to: 2)
+        let added = try await cache.fill(to: 2)
 
         #expect(added == 0)
         #expect(source.timesAsked == 2)
     }
 
     @Test("Filling stops at the limit, however many are asked for")
-    func fillStopsAtTheLimit() throws {
+    func fillStopsAtTheLimit() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch, fillLimit: 3)
 
-        try cache.fill(to: 10)
+        try await cache.fill(to: 10)
 
         #expect(try cache.waiting().count == 3)
     }
 
     @Test("Waiting pictures are shown in the order they arrived, one interval apart")
-    func showsInOrder() throws {
+    func showsInOrder() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        try cache.fill(to: 3)
+        try await cache.fill(to: 3)
         let arrived = try cache.waiting().map(\.lastPathComponent)
 
-        let showings = try cache.take(upTo: 20, from: noon, every: 60)
+        let showings = try await cache.take(upTo: 20, from: noon, every: 60)
 
         #expect(showings.map(\.file.lastPathComponent) == arrived)
         #expect(showings.map(\.date) == [noon, noon + 60, noon + 120])
@@ -140,24 +140,24 @@ struct TinyCacheTests {
     }
 
     @Test("No more are taken than were asked for, and the rest go on waiting")
-    func takesNoMoreThanAsked() throws {
+    func takesNoMoreThanAsked() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
-        try cache.fill(to: 3)
+        try await cache.fill(to: 3)
 
-        let showings = try cache.take(upTo: 2, from: noon, every: 60)
+        let showings = try await cache.take(upTo: 2, from: noon, every: 60)
 
         #expect(showings.count == 2)
         #expect(try cache.waiting().count == 1)
     }
 
     @Test("A picture whose time has come is not shown again, and its file is removed")
-    func shownPicturesAreDiscarded() throws {
+    func shownPicturesAreDiscarded() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
-        let first = try cache.take(upTo: 20, from: noon, every: 60)
+        let first = try await cache.take(upTo: 20, from: noon, every: 60)
 
-        let second = try cache.take(upTo: 20, from: noon + 60, every: 60)
+        let second = try await cache.take(upTo: 20, from: noon + 60, every: 60)
 
         #expect(second.count == 1)
         #expect(Set(first.map(\.file)).isDisjoint(with: second.map(\.file)))
@@ -165,15 +165,15 @@ struct TinyCacheTests {
     }
 
     @Test("Pictures handed out but not yet due are shown by the next timeline instead of wasted")
-    func undueShowingsAreReused() throws {
+    func undueShowingsAreReused() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        try cache.fill(to: 3)
-        let first = try cache.take(upTo: 20, from: noon, every: 60)
+        try await cache.fill(to: 3)
+        let first = try await cache.take(upTo: 20, from: noon, every: 60)
 
         // The system asks again 30 seconds in: one picture has had its turn and
         // two have not.
-        let second = try cache.take(upTo: 20, from: noon + 30, every: 60)
+        let second = try await cache.take(upTo: 20, from: noon + 30, every: 60)
 
         #expect(second.count == 2)
         #expect(second.map(\.date) == [noon + 30, noon + 90])
@@ -184,46 +184,46 @@ struct TinyCacheTests {
     }
 
     @Test("With the source failing, what is already cached is still shown")
-    func cachedPicturesSurviveAFailingSource() throws {
+    func cachedPicturesSurviveAFailingSource() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
-        try cache.fill(to: 2)
+        try await cache.fill(to: 2)
         source.fail()
 
-        let showings = try cache.take(upTo: 20, from: noon, every: 60)
+        let showings = try await cache.take(upTo: 20, from: noon, every: 60)
 
         #expect(showings.count == 2)
     }
 
     @Test("With the source failing and nothing cached, the failure is reported")
-    func failureIsReported() throws {
+    func failureIsReported() async throws {
         let scratch = try ScratchFolder()
         let (cache, source) = try cache(in: scratch)
         source.fail()
 
-        #expect(throws: StubSource.Failed.self) {
-            try cache.take(upTo: 20, from: noon, every: 60)
+        await #expect(throws: StubSource.Failed.self) {
+            try await cache.take(upTo: 20, from: noon, every: 60)
         }
     }
 
     @Test("With a source that has no pictures and nothing cached, there is nothing to show")
-    func emptySource() throws {
+    func emptySource() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch, pictures: 0)
 
-        #expect(try cache.take(upTo: 20, from: noon, every: 60).isEmpty)
-        #expect(try cache.fill(to: 5) == 0)
+        #expect(try await cache.take(upTo: 20, from: noon, every: 60).isEmpty)
+        #expect(try await cache.fill(to: 5) == 0)
     }
 
     @Test("A cached picture is at the widget's size, not the original's")
-    func cachedAtWidgetSize() throws {
+    func cachedAtWidgetSize() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("originals/big.jpg", width: 800, height: 400)
         let cache = TinyCache(
             directory: scratch.url.appending(path: "cache", directoryHint: .isDirectory),
             source: StubSource([original]), fitting: box)
 
-        try cache.fill(to: 1)
+        try await cache.fill(to: 1)
 
         let cached = try #require(try cache.waiting().first)
         let size = try #require(pixelSize(of: cached))
@@ -232,7 +232,7 @@ struct TinyCacheTests {
     }
 
     @Test("Each picture fetched is reported, with the size it was written at")
-    func fetchesAreReported() throws {
+    func fetchesAreReported() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("originals/big.jpg", width: 800, height: 400)
         let reports = Collected<PictureResizer.Resize>()
@@ -240,18 +240,18 @@ struct TinyCacheTests {
             directory: scratch.url.appending(path: "cache", directoryHint: .isDirectory),
             source: StubSource([original]), fitting: box, onFetch: reports.add)
 
-        try cache.fill(to: 2)
+        try await cache.fill(to: 2)
 
         #expect(reports.values.count == 2)
         #expect(reports.values.allSatisfy { $0.originalWidth == 800 && $0.writtenWidth == 40 })
     }
 
     @Test("A preview shows a picture without using it up")
-    func previewDoesNotConsume() throws {
+    func previewDoesNotConsume() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
 
-        let preview = try #require(try cache.preview())
+        let preview = try #require(try await cache.preview())
 
         #expect(exists(preview))
         #expect(try cache.waiting() == [preview])
@@ -263,14 +263,14 @@ struct TinyCacheTests {
     /// or framed another way. Syd, 2026-10-28: "what i want is for the
     /// current picture to show the new setting".
     @Test("Each picture's origin is kept, waiting and once shown")
-    func originKept() throws {
+    func originKept() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
-        try cache.fill(to: 1)
+        try await cache.fill(to: 1)
         let waiting = try #require(try cache.waiting().first)
         let origin = try #require(TinyCache.origin(of: waiting))
 
-        let shown = try #require(try cache.take(upTo: 1, from: noon, every: 60).first)
+        let shown = try #require(try await cache.take(upTo: 1, from: noon, every: 60).first)
 
         #expect(TinyCache.origin(of: shown.file) == origin)
         guard case .file(let path) = origin else {
@@ -281,16 +281,16 @@ struct TinyCacheTests {
     }
 
     @Test("A picture is written again from its origin at another size, and shown last")
-    func shownAgain() throws {
+    func shownAgain() async throws {
         let scratch = try ScratchFolder()
         let (small, source) = try cache(in: scratch)
-        let first = try #require(try small.take(upTo: 1, from: noon, every: 60).first)
+        let first = try #require(try await small.take(upTo: 1, from: noon, every: 60).first)
         let origin = try #require(TinyCache.origin(of: first.file))
         let larger = TinyCache(
             directory: scratch.url.appending(path: "larger", directoryHint: .isDirectory),
             source: source, fitting: CGSize(width: 80, height: 80))
 
-        let again = try #require(try larger.showAgain(origin))
+        let again = try #require(try await larger.showAgain(origin))
 
         #expect(exists(again))
         #expect(TinyCache.origin(of: again) == origin)
@@ -298,10 +298,10 @@ struct TinyCacheTests {
     }
 
     @Test("An origin the source cannot write again gives nothing")
-    func notShownAgain() throws {
+    func notShownAgain() async throws {
         let scratch = try ScratchFolder()
         let (cache, _) = try cache(in: scratch)
 
-        #expect(try cache.showAgain(.photo("not one of its")) == nil)
+        #expect(try await cache.showAgain(.photo("not one of its")) == nil)
     }
 }

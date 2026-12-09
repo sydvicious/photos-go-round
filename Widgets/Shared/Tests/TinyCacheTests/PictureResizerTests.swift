@@ -8,12 +8,12 @@ import Testing
 struct PictureResizerTests {
 
     @Test("A wide picture is shrunk until its width is the box's, and its height is inside it")
-    func wideIntoSquare() throws {
+    func wideIntoSquare() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("wide.jpg", width: 2000, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        try await PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.width == 400)
@@ -21,12 +21,12 @@ struct PictureResizerTests {
     }
 
     @Test("A tall picture is shrunk until its height is the box's, and its width is inside it")
-    func tallIntoWide() throws {
+    func tallIntoWide() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("tall.jpg", width: 1000, height: 2000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try PictureResizer().write(original, fitting: CGSize(width: 400, height: 200), to: resized)
+        try await PictureResizer().write(original, fitting: CGSize(width: 400, height: 200), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.height == 200)
@@ -34,12 +34,12 @@ struct PictureResizerTests {
     }
 
     @Test("A picture smaller than the box is written at its own size, not enlarged")
-    func smallIsNotEnlarged() throws {
+    func smallIsNotEnlarged() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("small.png", width: 120, height: 90)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        try await PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.width == 120)
@@ -47,12 +47,12 @@ struct PictureResizerTests {
     }
 
     @Test("It reports what it read and what it wrote, in pixels and in bytes")
-    func reportsTheResize() throws {
+    func reportsTheResize() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("wide.jpg", width: 2000, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try PictureResizer().write(
+        let resize = try await PictureResizer().write(
             original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         #expect(resize.originalType == "public.jpeg")
@@ -85,13 +85,13 @@ struct PictureResizerTests {
     }
 
     @Test("A file that is not a picture is an error, and nothing is written")
-    func notAPicture() throws {
+    func notAPicture() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.text("coin.jpg")
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        #expect(throws: (any Error).self) {
-            try PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        await #expect(throws: (any Error).self) {
+            try await PictureResizer().write(original, fitting: CGSize(width: 400, height: 400), to: resized)
         }
         #expect(!FileManager.default.fileExists(atPath: resized.path(percentEncoded: false)))
     }

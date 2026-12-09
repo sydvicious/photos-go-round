@@ -57,7 +57,7 @@ struct ShrinkingMemoryTests {
             // Twice the pixels of any TIFF measured before 2026-10-16.
             Kind(name: "tiff", width: 8000, height: 6000),
         ])
-    func everyKind(_ kind: Kind) throws {
+    func everyKind(_ kind: Kind) async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.largePicture(
             "large.\(kind.name)", width: kind.width, height: kind.height, progressive: kind.progressive,
@@ -65,8 +65,8 @@ struct ShrinkingMemoryTests {
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer()
 
-        let (resize, rise) = try MemoryRise.during {
-            try resizer.write(original, fitting: box, to: resized)
+        let (resize, rise) = try await MemoryRise.during {
+            try await resizer.write(original, fitting: box, to: resized)
         }
 
         #expect(resize.originalWidth == kind.width)
@@ -98,15 +98,15 @@ struct ShrinkingMemoryTests {
     @Test(
         "Each photograph that ended an extension is shrunk inside what a JPEG is reckoned to need",
         arguments: ["iphone-cropped-2922x3660", "iphone-cropped-2680x3345"])
-    func thePhotographsThatEndedAnExtension(_ name: String) throws {
+    func thePhotographsThatEndedAnExtension(_ name: String) async throws {
         let original = try #require(
             Bundle.module.url(forResource: name, withExtension: "jpeg", subdirectory: "Photographs"))
         let scratch = try ScratchFolder()
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer()
 
-        let (resize, rise) = try MemoryRise.during {
-            try resizer.write(original, fitting: box, to: resized)
+        let (resize, rise) = try await MemoryRise.during {
+            try await resizer.write(original, fitting: box, to: resized)
         }
 
         #expect(resize.writtenHeight == 756)
@@ -116,5 +116,52 @@ struct ShrinkingMemoryTests {
         #expect(
             rise <= reckoned,
             "it added \(rise / Self.megabyte) MB and is reckoned at \(reckoned / Self.megabyte) MB")
+    }
+
+    /// **Filled in bands, with the small copy it is asked through**: the whole
+    /// photograph drawn no more than 512 pixels on its long side before its
+    /// crop is drawn, Syd's choice of 2026-12-08. The guard counts the copy's
+    /// pixels on top of the shrink. Vision is not asked here: what it takes
+    /// is its own allowance.
+    @Test(
+        "Filled in bands, a picture and its small copy take no more than reckoned",
+        arguments: [
+            Kind(name: "jpg", width: 6000, height: 4500),
+            Kind(name: "jpg", width: 12000, height: 9000),
+            Kind(name: "jpg", width: 33280, height: 20395),
+            Kind(name: "png", width: 4000, height: 3000),
+            Kind(name: "tiff", width: 8000, height: 6000),
+        ])
+    func filledWithASmallCopy(_ kind: Kind) async throws {
+        let scratch = try ScratchFolder()
+        let original = try scratch.largePicture("large.\(kind.name)", width: kind.width, height: kind.height)
+        let resized = scratch.url.appending(path: "resized.jpg")
+        let resizer = PictureResizer(framing: .fill, finding: { _ in .middle })
+
+        let (resize, rise) = try await MemoryRise.during {
+            try await resizer.write(original, fitting: box, to: resized)
+        }
+
+        #expect(resize.writtenWidth == Int(box.width))
+        #expect(resize.writtenHeight == Int(box.height))
+        let width = Double(kind.width)
+        let height = Double(kind.height)
+        let covering = PictureResizer.sized(
+            width: width, height: height, scale: PictureResizer.fillScale(width, height, box))
+        let fitted = PictureResizer.sized(
+            width: width, height: height, scale: PictureResizer.fitScale(width, height, box))
+        let copy = PictureResizer.sized(
+            width: width, height: height, scale: Double(CropFocus.shownSide) / max(width, height))
+        let reckoned =
+            resizer.needs(
+                type: resize.originalType, storedWidth: width, storedHeight: height,
+                fraction: PictureResizer.fraction(
+                    of: max(width, height), for: covering.longestSide, type: resize.originalType),
+                inBands: true, wanted: covering, fitted: fitted, cropped: PictureResizer.cropped(covering, to: box))
+            + Int64(copy.pixels * 4)
+        #expect(
+            rise <= reckoned,
+            "it added \(Double(rise) / Double(Self.megabyte)) MB and is reckoned at \(reckoned / Self.megabyte) MB")
+        print("Filled in bands with a small copy, \(kind.testDescription): \(Double(rise) / Double(Self.megabyte)) MB, reckoned \(Double(reckoned) / Double(Self.megabyte)) MB")
     }
 }

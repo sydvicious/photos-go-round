@@ -22,16 +22,17 @@ struct FillTests {
         }
     }
 
+
     let filling = PictureResizer(framing: .fill)
     let aboutTheMiddle = PictureResizer(framing: .fill, finding: { _ in .middle })
 
     @Test("A wide picture filling a square box is the box, cut from its middle")
-    func wideIntoSquare() throws {
+    func wideIntoSquare() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("wide.jpg", width: 2000, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try filling.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        try await filling.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.width == 400)
@@ -39,12 +40,12 @@ struct FillTests {
     }
 
     @Test("A tall picture filling a wide box is the box")
-    func tallIntoWide() throws {
+    func tallIntoWide() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("tall.jpg", width: 1000, height: 2000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try filling.write(original, fitting: CGSize(width: 400, height: 200), to: resized)
+        try await filling.write(original, fitting: CGSize(width: 400, height: 200), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.width == 400)
@@ -52,12 +53,12 @@ struct FillTests {
     }
 
     @Test("A picture shrunk in bands is cropped as it is drawn")
-    func inBands() throws {
+    func inBands() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("large.png", width: 3000, height: 2000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        let resize = try filling.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+        let resize = try await filling.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
 
         #expect(resize.writtenWidth == 200)
         #expect(resize.writtenHeight == 400)
@@ -81,7 +82,7 @@ struct FillTests {
             ("photo.heic", 4032, 3024), ("photo.jpg", 4032, 3024), ("photo.png", 800, 600),
             ("photo.png", 3000, 2250),
         ])
-    func middleIsWritten(_ name: String, _ width: Int, _ height: Int) throws {
+    func middleIsWritten(_ name: String, _ width: Int, _ height: Int) async throws {
         let scratch = try ScratchFolder()
         let original = scratch.url.appending(path: name)
         try writeGrid(to: original, width: width, height: height)
@@ -89,7 +90,7 @@ struct FillTests {
         // Wide: 4 by 3 covering 2 by 1 keeps rows from a sixth to five
         // sixths of the way down, and every column.
         let wide = scratch.url.appending(path: "wide.jpg")
-        try aboutTheMiddle.write(original, fitting: CGSize(width: 800, height: 400), to: wide)
+        try await aboutTheMiddle.write(original, fitting: CGSize(width: 800, height: 400), to: wide)
         for (across, column) in [(0.125, 0), (0.375, 1), (0.625, 2), (0.875, 3)] {
             for (down, row) in [(0.05, 0), (0.3125, 1), (0.6875, 2), (0.95, 3)] {
                 let found = try square(in: wide, across: across, down: down)
@@ -101,7 +102,7 @@ struct FillTests {
         // Tall: 4 by 3 covering 1 by 2 keeps the middle 3/8 of its width,
         // from 0.31 to 0.69 across, and every row.
         let tall = scratch.url.appending(path: "tall.jpg")
-        try aboutTheMiddle.write(original, fitting: CGSize(width: 200, height: 400), to: tall)
+        try await aboutTheMiddle.write(original, fitting: CGSize(width: 200, height: 400), to: tall)
         for (across, column) in [(0.05, 1), (0.95, 2)] {
             for (down, row) in [(0.125, 0), (0.375, 1), (0.625, 2), (0.875, 3)] {
                 let found = try square(in: tall, across: across, down: down)
@@ -112,12 +113,12 @@ struct FillTests {
     }
 
     @Test("A picture smaller than the box is cropped to its shape at its own size, not enlarged")
-    func smallIsNotEnlarged() throws {
+    func smallIsNotEnlarged() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("small.png", width: 120, height: 90)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try filling.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
+        try await filling.write(original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         let size = try #require(pixelSize(of: resized))
         #expect(size.width == 90)
@@ -125,12 +126,12 @@ struct FillTests {
     }
 
     @Test("Actual Size writes what Fit does: the whole picture, fitted")
-    func actualSizeIsFitted() throws {
+    func actualSizeIsFitted() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("wide.jpg", width: 2000, height: 1000)
         let resized = scratch.url.appending(path: "resized.jpg")
 
-        try PictureResizer(framing: .actualSize).write(
+        try await PictureResizer(framing: .actualSize).write(
             original, fitting: CGSize(width: 400, height: 400), to: resized)
 
         let size = try #require(pixelSize(of: resized))
@@ -145,14 +146,15 @@ struct FillTests {
     /// portrait pics that need it the most". So it is covered at the largest
     /// size that fits what is left, and drawn larger where it is shown.
     @Test("One too large to cover at full size is covered smaller, in the box's shape, and never fitted")
-    func coveredSmallerWhenCoveringIsTooLarge() throws {
+    func coveredSmallerWhenCoveringIsTooLarge() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("square.png", width: 900, height: 900)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(
-            memory: Self.memory(held: 10, of: 22), framing: .fill, finding: { _ in .middle })
+            memory: Self.memory(held: 10, of: 22), framing: .fill,
+            finding: { _ in .middle })
 
-        let resize = try resizer.write(original, fitting: CGSize(width: 900, height: 100), to: resized)
+        let resize = try await resizer.write(original, fitting: CGSize(width: 900, height: 100), to: resized)
 
         // The box's shape, nine to one, to the pixel.
         #expect(abs(resize.writtenWidth - 9 * resize.writtenHeight) <= 9)
@@ -162,16 +164,19 @@ struct FillTests {
     }
 
     @Test("Covering smaller takes the largest size that fits what is left")
-    func coveredAsLargeAsFits() throws {
+    func coveredAsLargeAsFits() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("square.png", width: 900, height: 900)
         let box = CGSize(width: 900, height: 100)
-        let tight = PictureResizer(memory: Self.memory(held: 10, of: 22), framing: .fill, finding: { _ in .middle })
+        let tight = PictureResizer(
+            memory: Self.memory(held: 10, of: 22), framing: .fill,
+            finding: { _ in .middle })
         let roomier = PictureResizer(
-            memory: Self.memory(held: 10, of: 23), framing: .fill, finding: { _ in .middle })
+            memory: Self.memory(held: 10, of: 23), framing: .fill,
+            finding: { _ in .middle })
 
-        let smaller = try tight.write(original, fitting: box, to: scratch.url.appending(path: "a.jpg"))
-        let larger = try roomier.write(original, fitting: box, to: scratch.url.appending(path: "b.jpg"))
+        let smaller = try await tight.write(original, fitting: box, to: scratch.url.appending(path: "a.jpg"))
+        let larger = try await roomier.write(original, fitting: box, to: scratch.url.appending(path: "b.jpg"))
 
         #expect(larger.writtenWidth > smaller.writtenWidth)
     }
@@ -182,7 +187,7 @@ struct FillTests {
     @Test(
         "Vision is asked only when it fits in what is left; otherwise the crop is about the middle",
         arguments: [(left: 20 as Int64, asked: false), (left: 30, asked: true)])
-    func visionOnlyWhenItFits(_ left: Int64, _ asked: Bool) throws {
+    func visionOnlyWhenItFits(_ left: Int64, _ asked: Bool) async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("photo.png", width: 800, height: 600)
         let resized = scratch.url.appending(path: "resized.jpg")
@@ -194,7 +199,7 @@ struct FillTests {
                 return .middle
             })
 
-        let resize = try resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+        let resize = try await resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
 
         #expect(resize.writtenWidth == 200)
         #expect(resize.writtenHeight == 400)
@@ -202,13 +207,13 @@ struct FillTests {
     }
 
     @Test("Where the kernel tells of no limit, the same picture fills")
-    func filledWithNoLimit() throws {
+    func filledWithNoLimit() async throws {
         let scratch = try ScratchFolder()
         let original = try scratch.picture("square.png", width: 900, height: 900)
         let resized = scratch.url.appending(path: "resized.jpg")
         let resizer = PictureResizer(memory: { nil }, framing: .fill)
 
-        let resize = try resizer.write(original, fitting: CGSize(width: 900, height: 100), to: resized)
+        let resize = try await resizer.write(original, fitting: CGSize(width: 900, height: 100), to: resized)
 
         #expect(resize.writtenWidth == 900)
         #expect(resize.writtenHeight == 100)
@@ -294,21 +299,122 @@ struct FillTests {
     /// square is not a photograph, and Vision found it no subject, or one
     /// six times its width, 2026-10-25.
     @Test("Filled, a picture is cropped toward what is found in it")
-    func croppedTowardWhatIsFound() throws {
+    func croppedTowardWhatIsFound() async throws {
         let scratch = try ScratchFolder()
         let original = scratch.url.appending(path: "subject.png")
         try writeSubject(to: original, width: 800, height: 600, at: CGRect(x: 100, y: 250, width: 100, height: 100))
         let resized = scratch.url.appending(path: "resized.jpg")
         // The square in the picture made to cover, at two thirds its size.
         let resizer = PictureResizer(
-            framing: .fill, finding: { _ in .subject(CGRect(x: 67, y: 167, width: 66, height: 66)) })
+            framing: .fill,
+            finding: { _ in .subject(CGRect(x: 67, y: 167, width: 66, height: 66)) })
 
-        try resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+        try await resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
 
         // The square is 100 to 200 across of 800: at two thirds the size,
         // 67 to 133 of the 533 the picture covers, all inside a crop 200
         // wide that starts at the left edge.
         #expect(try brightness(in: resized, across: 0.5, down: 0.5) > 0.9)
+    }
+
+    // MARK: Shrunk in bands, toward what a small copy shows
+
+    /// The subject picture, 800 by 600, shrunk in bands because `bandsAbove`
+    /// is low. Its square in the small copy, 512 by 384, is 64 to 128 across
+    /// and 160 to 224 down.
+    static let squareInTheSmallCopy = CGRect(x: 64, y: 160, width: 64, height: 64)
+
+    @Test("Shrunk in bands, a picture is cropped toward what Vision finds in a small copy of it")
+    func bandsTowardWhatVisionFinds() async throws {
+        let scratch = try ScratchFolder()
+        let original = scratch.url.appending(path: "subject.png")
+        try writeSubject(to: original, width: 800, height: 600, at: CGRect(x: 100, y: 250, width: 100, height: 100))
+        let resized = scratch.url.appending(path: "resized.jpg")
+        let shown = Collected<CGSize>()
+        let resizer = PictureResizer(
+            bandsAbove: 1000, framing: .fill,
+            finding: { image in
+                shown.add(CGSize(width: image.width, height: image.height))
+                return .subject(Self.squareInTheSmallCopy)
+            })
+
+        try await resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+
+        #expect(shown.values == [CGSize(width: 512, height: 384)])
+        #expect(try brightness(in: resized, across: 0.5, down: 0.5) > 0.9)
+    }
+
+    /// Asked in bands, what is held while asking is the small copy: the
+    /// shrink's bands are drawn afterwards. Left room for the copy and
+    /// Vision, and for the shrink and the copy, but not for all three,
+    /// Vision is asked. Syd, 2026-12-08.
+    @Test("Asked in bands, the guard counts the small copy and not the shrink")
+    func bandsCountOnlyTheCopy() async throws {
+        let scratch = try ScratchFolder()
+        let original = scratch.url.appending(path: "subject.png")
+        try writeSubject(to: original, width: 800, height: 600, at: CGRect(x: 100, y: 250, width: 100, height: 100))
+        let resized = scratch.url.appending(path: "resized.jpg")
+        let shrink = PictureResizer().needs(type: "public.png", storedWidth: 800, storedHeight: 600, fraction: 1)
+        let copy: Int64 = 512 * 384 * 4
+        let left = PictureResizer.visionNeeds + copy + shrink / 2
+        let calls = Collected<Bool>()
+        let resizer = PictureResizer(
+            bandsAbove: 1000,
+            memory: { Footprint.Reading(footprint: 12 * Self.megabyte, resident: 12 * Self.megabyte, left: left) },
+            framing: .fill,
+            finding: { _ in
+                calls.add(true)
+                return .subject(Self.squareInTheSmallCopy)
+            })
+
+        try await resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+
+        #expect(calls.values == [true])
+        #expect(try brightness(in: resized, across: 0.5, down: 0.5) > 0.9)
+    }
+
+    /// The preview reckons as a widget for what it shows, and asks against
+    /// what the app itself has left. Here a widget's reading leaves no room
+    /// for Vision, and the app's does.
+    @Test("Asking against memory of its own, a resizer asks where its widget reckoning would not")
+    func asksAgainstItsOwnMemory() async throws {
+        let scratch = try ScratchFolder()
+        let original = try scratch.picture("photo.png", width: 800, height: 600)
+        let resized = scratch.url.appending(path: "resized.jpg")
+        let calls = Collected<Bool>()
+        let resizer = PictureResizer(
+            memory: Self.memory(held: 10, of: 20),
+            askingMemory: Self.memory(held: 300, of: 3000), framing: .fill,
+            finding: { _ in
+                calls.add(true)
+                return .middle
+            })
+
+        let resize = try await resizer.write(original, fitting: CGSize(width: 200, height: 400), to: resized)
+
+        #expect(resize.writtenWidth == 200)
+        #expect(resize.writtenHeight == 400)
+        #expect(calls.values == [true])
+    }
+
+    /// The test process holds far more than an idle widget does, so a
+    /// reading of more than `heldIdle` is the process's own.
+    @Test("The preview's resizer asks against the process's own memory, framed or not")
+    func thePreviewAsksAgainstTheApp() throws {
+        for resizer in [PictureResizer.asAWidget, PictureResizer.asAWidget.framed(.fill)] {
+            let asking = try #require(resizer.askingMemory)
+            let reading = try #require(asking())
+            #expect(reading.footprint > PictureResizer.heldIdle)
+        }
+    }
+
+    @Test("What is found in a small copy lies on the picture drawn larger")
+    func scaledUp() {
+        let small = CGRect(x: 10, y: 20, width: 30, height: 40)
+        let large = CGRect(x: 20, y: 60, width: 60, height: 120)
+        #expect(CropFocus.subject(small).scaled(x: 2, y: 3) == .subject(large))
+        #expect(CropFocus.faces([small, small]).scaled(x: 2, y: 3) == .faces([large, large]))
+        #expect(CropFocus.middle.scaled(x: 2, y: 3) == .middle)
     }
 
     /// What Vision held in a widget, 8 to 23 MB on Syd's phone, 2026-10-25,
