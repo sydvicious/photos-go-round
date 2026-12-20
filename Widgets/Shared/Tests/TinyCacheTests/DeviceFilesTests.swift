@@ -185,4 +185,66 @@ struct DeviceFilesTests {
         #expect(answer.resize == nil)
         #expect(answer.pictures == 40)
     }
+
+    // MARK: - Where going through starts
+
+    /// Syd's iPad, 2026-12-11: every pick that fell through to going through
+    /// came to the same coin, at every size. Syd chose that it start at a
+    /// random file: "3". `Plans/PGR Widgets - iOS.md`, *The same picture at
+    /// every size*.
+    @Test("Going through starts at the picture it is told to, so what it comes to differs")
+    func startsWhereItIsTold() async throws {
+        let scratch = try ScratchFolder()
+        // Smaller than the box, so each is written at its own width and can
+        // be told from the others by it.
+        for width in [100, 120, 140] { try scratch.picture("pictures/here-\(width).jpg", width: width, height: 80) }
+        var widths: Set<Int> = []
+
+        for start in 0..<3 {
+            let source = FolderSource(
+                folder: scratch.url.appending(path: "pictures"), device: device(), choosing: { _ in start })
+            let resize = try await source.writePictureGoingThrough(
+                fitting: box, to: scratch.url.appending(path: "written-\(start).heic"))
+            if let width = resize?.writtenWidth { widths.insert(width) }
+        }
+
+        #expect(widths == [100, 120, 140])
+    }
+
+    @Test("Going through comes round to the pictures before the one it started at")
+    func comesRound() async throws {
+        let scratch = try ScratchFolder()
+        try scratch.text("pictures/here-broken-1.jpg")
+        try scratch.text("pictures/here-broken-2.jpg")
+        try scratch.picture("pictures/here-good.jpg", width: 100, height: 80)
+
+        for start in 0..<3 {
+            let source = FolderSource(
+                folder: scratch.url.appending(path: "pictures"), device: device(), choosing: { _ in start })
+            let resize = try await source.writePictureGoingThrough(
+                fitting: box, to: scratch.url.appending(path: "written-\(start).heic"))
+
+            #expect(resize?.writtenWidth == 100, "starting at \(start)")
+        }
+    }
+
+    @Test("Where going through starts is chosen from the pictures on the device, then from the rest")
+    func startChosenFromEachKind() async throws {
+        let scratch = try ScratchFolder()
+        try scratch.text("pictures/here-1.jpg")
+        try scratch.text("pictures/here-2.jpg")
+        for number in 1...3 { try scratch.text("pictures/cloud-\(number).jpg") }
+        try scratch.text("pictures/notes.txt")
+        let ranges = Collected<Range<Int>>()
+        let source = FolderSource(
+            folder: scratch.url.appending(path: "pictures"), device: device(),
+            choosing: { range in
+                ranges.add(range)
+                return range.lowerBound
+            })
+
+        _ = try await source.writePictureGoingThrough(fitting: box, to: scratch.url.appending(path: "written.heic"))
+
+        #expect(ranges.values == [0..<2, 0..<3])
+    }
 }

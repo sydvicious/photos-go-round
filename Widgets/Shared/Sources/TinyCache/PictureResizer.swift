@@ -86,6 +86,11 @@ public struct PictureResizer: Sendable {
     /// cover the box.
     private let finding: @Sendable (CGImage) -> CropFocus
 
+    /// What is remembered of each picture written, from one process to the
+    /// next: a widget extension's own. None in the app.
+    /// `Plans/PGR Widgets - iOS.md`, *A record for each picture*.
+    let records: PictureRecords?
+
     /// - Parameters:
     ///   - bandsAbove: A picture of more pixels than this is shrunk in bands.
     ///     A million. Shrunk in one piece, a JPEG of twelve million pixels
@@ -102,12 +107,15 @@ public struct PictureResizer: Sendable {
     ///     Size write the same file; Fill writes one in the box's shape.
     ///   - finding: What a filled picture is cropped toward: its faces, or
     ///     else its subject, by Vision. A test hands over its own.
+    ///   - records: Where each picture's stages are marked as they start and
+    ///     end. A widget extension hands over its own.
     public init(
         bandsAbove: Int = 1_000_000, bandBytes: Int = 2 * 1_048_576,
         memory: @escaping @Sendable () -> Footprint.Reading? = { Footprint.now() },
         askingMemory: (@Sendable () -> Footprint.Reading?)? = nil,
         framing: Framing = .fit,
-        finding: @escaping @Sendable (CGImage) -> CropFocus = { CropFocus.found(in: $0) }
+        finding: @escaping @Sendable (CGImage) -> CropFocus = { CropFocus.found(in: $0) },
+        records: PictureRecords? = nil
     ) {
         self.bandsAbove = bandsAbove
         self.bandBytes = bandBytes
@@ -115,13 +123,14 @@ public struct PictureResizer: Sendable {
         self.askingMemory = askingMemory
         self.framing = framing
         self.finding = finding
+        self.records = records
     }
 
     /// The same resizer, writing for `framing`.
     public func framed(_ framing: Framing) -> PictureResizer {
         PictureResizer(
             bandsAbove: bandsAbove, bandBytes: bandBytes, memory: memory, askingMemory: askingMemory,
-            framing: framing, finding: finding)
+            framing: framing, finding: finding, records: records)
     }
 
     /// The kinds that are shrunk in one piece whatever their size. In bands a
@@ -248,9 +257,12 @@ public struct PictureResizer: Sendable {
     ///     given, as it is for a photograph from Photos, whose file here has
     ///     a name of the cache's.
     ///   - taken: When it was taken, for the log: from its EXIF unless given.
+    ///   - origin: What the picture is recorded under: its file unless given,
+    ///     as it is for a photograph from Photos, shrunk from a copy.
     @discardableResult
     public func write(
-        _ original: URL, fitting box: CGSize, to destination: URL, named name: String? = nil, taken: String? = nil
+        _ original: URL, fitting box: CGSize, to destination: URL, named name: String? = nil, taken: String? = nil,
+        origin: PictureOrigin? = nil
     ) async throws -> Resize {
         let unread = [kCGImageSourceShouldCache: false] as CFDictionary
         guard
@@ -273,6 +285,25 @@ public struct PictureResizer: Sendable {
         let reading = memory()
         let named = name ?? original.lastPathComponent
         let taken = taken ?? Self.taken(in: properties)
+        let origin = origin ?? .file(original.path(percentEncoded: false))
+
+        // A picture whose shrink was begun by a process that never ended it:
+        // the shrink ended that process. Passed over from then on, and its
+        // source told, as for one no widget can show. Syd, 2026-12-11: "1".
+        if let records, records.leftPending(.shrink, for: origin) {
+            Log.widget.notice(
+                """
+                \(Log.widgetsTag, privacy: .public) passed over a picture that ended a process as it was \
+                shrunk: \(Self.naming(named, taken), privacy: .public)\(type, privacy: .public) \
+                \(Int(width))x\(Int(height))
+                """)
+            throw Failure.tooLarge(original, ever: true)
+        }
+        // A JPEG in bands, and a HEIC, is not refused for memory where a
+        // record is kept: one that ends the process is passed over the next
+        // time, above. Syd, 2026-12-11: "1", and for a HEIC "1" again. A PNG
+        // or a TIFF still is.
+        let guarded = records == nil || !((type == "public.jpeg" && inBands) || Self.inOnePiece.contains(type))
 
         // Fitted, and what filling would take instead.
         let fitted = Self.sized(width: width, height: height, scale: Self.fitScale(width, height, box))
@@ -284,7 +315,7 @@ public struct PictureResizer: Sendable {
                 type: type, storedWidth: storedWidth, storedHeight: storedHeight,
                 fraction: Self.fraction(of: max(width, height), for: covering.longestSide, type: type),
                 inBands: inBands, wanted: covering, fitted: fitted, cropped: Self.cropped(covering, to: box))
-            if let reading, let left = reading.left, coveringNeeds > left {
+            if guarded, let reading, let left = reading.left, coveringNeeds > left {
                 let smaller = Self.largestCovering(
                     width: width, height: height, from: Self.fitScale(width, height, box),
                     to: Self.fillScale(width, height, box)
@@ -317,9 +348,11 @@ public struct PictureResizer: Sendable {
         let needed = needs(
             type: type, storedWidth: storedWidth, storedHeight: storedHeight, fraction: fraction,
             inBands: inBands, wanted: wanted, fitted: fitted, cropped: fills ? Self.cropped(wanted, to: box) : nil)
-        try refuseIfTooLarge(
-            original, type: type, storedWidth: storedWidth, storedHeight: storedHeight, needing: needed,
-            with: reading, named: named, taken: taken)
+        if guarded {
+            try refuseIfTooLarge(
+                original, type: type, storedWidth: storedWidth, storedHeight: storedHeight, needing: needed,
+                with: reading, named: named, taken: taken)
+        }
 
         let wantedWidth = wanted.width
         let wantedHeight = wanted.height
@@ -338,6 +371,12 @@ public struct PictureResizer: Sendable {
             \(Log.widgetsTag, privacy: .public) \(starting, privacy: .public)\
             \(reading.map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
             """)
+        // Marked before it starts, so that a process ended in the middle of
+        // it leaves the mark behind. A picture passed over above was never
+        // begun.
+        records?.begin(.shrink, for: origin)
+        var written = false
+        defer { records?.end(.shrink, for: origin, succeeded: written) }
 
         // What ImageIO makes is let go in pools of their own. `TinyCache`'s
         // `fetchOne`.
@@ -347,11 +386,18 @@ public struct PictureResizer: Sendable {
             // small copy of the whole, drawn in bands first. While it is asked,
             // the copy is what is held: the shrink's bands come afterwards.
             // Syd, 2026-12-08.
+            //
+            // Where a JPEG in bands is not refused and Vision has answered
+            // here already, the copy is reckoned on its own: the shrink's
+            // 14 MB is not trusted to refuse it, and Vision is cheap now.
+            // Syd, 2026-12-11: "1".
+            let under = guarded || records?.visionHasAnswered != true ? needed : 0
             if fills, let copy = try smallCopy(
-                source, orientation: orientation, width: width, height: height, type: type, beyond: needed,
+                source, orientation: orientation, width: width, height: height, type: type, beyond: under,
                 with: askingReading(reading))
             {
-                let found = focus(in: copy, beyond: Self.bytes(of: copy), with: askingReading(reading))
+                let found = focus(
+                    in: copy, beyond: Self.bytes(of: copy), with: askingReading(reading), of: origin)
                 crop = Self.crop(
                     ofWidth: wantedWidth, height: wantedHeight, shapedLike: box,
                     toward: found.scaled(
@@ -384,7 +430,11 @@ public struct PictureResizer: Sendable {
             // Cropped from what came back, which may be a pixel or so from
             // the size asked for.
             if fills {
-                let focus = focus(in: whole, beyond: needed, with: askingReading(reading))
+                // Where it is not refused for memory and Vision has answered
+                // here already, Vision is reckoned on top of the picture
+                // decoded, not the reckoning it was not refused by.
+                let under = guarded || records?.visionHasAnswered != true ? needed : Self.bytes(of: whole)
+                let focus = focus(in: whole, beyond: under, with: askingReading(reading), of: origin)
                 let crop = Self.crop(ofWidth: whole.width, height: whole.height, shapedLike: box, toward: focus)
                 logCropped(toward: focus)
                 guard let cropped = Self.drawn(whole, cutTo: crop) else { throw Failure.notAPicture(original) }
@@ -393,29 +443,51 @@ public struct PictureResizer: Sendable {
         }
 
         try autoreleasepool { try Self.encode(image, to: destination) }
+        written = true
         return Resize(
             originalType: type,
             originalWidth: Int(width), originalHeight: Int(height),
             originalBytes: Self.byteCount(of: original),
             writtenWidth: image.width, writtenHeight: image.height,
             writtenBytes: Self.byteCount(of: destination),
-            origin: .file(original.path(percentEncoded: false)))
+            origin: origin)
     }
 
     /// What a filled picture is cropped toward, found in `image`: what
     /// Vision finds, or else the middle. **Vision is asked only when it
     /// fits**, on top of `needed`, in what `reading` says is left.
-    private func focus(in image: CGImage, beyond needed: Int64, with reading: Footprint.Reading?) -> CropFocus {
-        let visionFits = reading?.left.map { needed + Self.visionNeeds <= $0 } ?? true
+    ///
+    /// **Not asked again of a picture it was left pending on**: the process
+    /// asking it was ended. Syd, 2026-12-11: "If we tried vision before and
+    /// it still says "Vision pending...", we skip vision for this picture
+    /// and we continue."
+    private func focus(
+        in image: CGImage, beyond needed: Int64, with reading: Footprint.Reading?, of origin: PictureOrigin
+    ) -> CropFocus {
+        if let records, records.leftPending(.vision, for: origin) {
+            Log.widget.notice(
+                """
+                \(Log.widgetsTag, privacy: .public) not asking Vision: it was left pending when a process \
+                was ended
+                """)
+            return .middle
+        }
+        let asking = visionCost
+        let visionFits = reading?.left.map { needed + asking <= $0 } ?? true
         if !visionFits {
             Log.widget.notice(
                 """
                 \(Log.widgetsTag, privacy: .public) not asking Vision: it needs about \
-                \((needed + Self.visionNeeds) / 1_048_576) MB\
+                \((needed + asking) / 1_048_576) MB\
                 \(reading.map { ", " + Footprint.againstLimit($0) } ?? "", privacy: .public)
                 """)
         }
-        return visionFits ? finding(image) : .middle
+        guard visionFits else { return .middle }
+        records?.begin(.vision, for: origin)
+        let found = finding(image)
+        records?.end(.vision, for: origin, succeeded: true)
+        records?.noteVisionAnswered()
+        return found
     }
 
     /// What whether to ask is reckoned against: `askingMemory` read now,
@@ -525,6 +597,17 @@ public struct PictureResizer: Sendable {
     /// reckoned at 14 to 21 MB of that. Two processes were ended asking it on
     /// top of a fill reckoned at 32 MB.
     static let visionNeeds: Int64 = 16 * 1_048_576
+
+    /// About how much asking Vision adds once it has answered in the process.
+    /// Asked again on a Mac, 2026-12-11, it added 3.4 MB; its first asking
+    /// there added 22.5 MB, which stayed. Not measured on the iPad.
+    static let visionAgainNeeds: Int64 = 4 * 1_048_576
+
+    /// What asking Vision is reckoned at now: less once it has answered in
+    /// this process, where a record is kept to say so. Syd, 2026-12-11: "1".
+    private var visionCost: Int64 {
+        records?.visionHasAnswered == true ? Self.visionAgainNeeds : Self.visionNeeds
+    }
 
     /// The size of the middle of a picture `sized` in `box`'s shape.
     static func cropped(_ sized: Sized, to box: CGSize) -> Sized {

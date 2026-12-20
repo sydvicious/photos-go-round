@@ -93,6 +93,12 @@ Moved from `Plans/PGR Widgets - iOS.md` when its work reached `main`, 2026-10-16
   a HEIC from Photos, shrunk in one piece and cut with `cropping(to:)`, was cropped right on
   the Mac and wrong on *Claude iPhone*. Something like a scheme or test plan of the
   iOS-capable test targets.
+- **The widgets show the same picture at every size, and no album cover at all.** Start the
+  going-through at a random file, and keep a record of each picture so that a JPEG in bands
+  can be tried with Vision held. Syd, 2026-12-11. To be seen on the iPad. *The same picture at
+  every size*, *A record for each picture*.
+- **A "Try to center on faces" checkbox in a widget's settings, shown when Fill is selected.**
+  It turns finding faces on and off. Syd, 2026-12-11.
 
 ## Passed over on 2026-09-16 — to fix, not to keep
 

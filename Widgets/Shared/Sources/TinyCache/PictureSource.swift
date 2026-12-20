@@ -100,15 +100,22 @@ public struct FolderSource: CountedSource {
     /// inside the memory an extension is held to.
     private let skipped: (@Sendable (URL) -> Void)?
 
+    /// A number from the range, each as likely as the others: where going
+    /// through the folder starts. A parameter so that a test leaves nothing
+    /// to chance.
+    private let choose: @Sendable (Range<Int>) -> Int
+
     public init(
         folder: URL, recursive: Bool = true, device: DeviceFiles = .system,
-        resizer: PictureResizer = PictureResizer(), skipped: (@Sendable (URL) -> Void)? = nil
+        resizer: PictureResizer = PictureResizer(), skipped: (@Sendable (URL) -> Void)? = nil,
+        choosing choose: @escaping @Sendable (Range<Int>) -> Int = { Int.random(in: $0) }
     ) {
         self.folder = folder
         self.recursive = recursive
         self.device = device
         self.resizer = resizer
         self.skipped = skipped
+        self.choose = choose
     }
 
     /// A file that gives no picture is passed over for another, a few times,
@@ -166,32 +173,62 @@ public struct FolderSource: CountedSource {
     /// tried all the same, since one may have come since it was asked for.
     /// Syd, 2026-10-11: "I prefer for the widget to try until the system
     /// kills it or it runs out of files".
+    ///
+    /// **Each kind is gone through from a picture chosen at random**, and
+    /// round to the ones before it. From the first, the same file was come
+    /// to every time: on Syd's iPad, 2026-12-11, one coin at every size.
+    /// Syd chose that it start at random: "3". The folder is walked again
+    /// for each part rather than its paths held, which a folder of a great
+    /// many would make too large for an extension.
     public func writePictureGoingThrough(
         fitting box: CGSize, to destination: URL
     ) async throws -> PictureResizer.Resize? {
+        guard let counts = try countsByKind() else { return nil }
         var passedOver = 0
         for onDevice in [true, false] {
-            guard let files = try files() else { break }
-            // One at a time: a `for` over an enumerator cannot wait on the
-            // resize.
-            while let next = files.nextObject() {
-                guard let file = next as? URL, Self.isPicture(file), device.isOnDevice(file) == onDevice else {
-                    continue
-                }
-                do {
-                    let resize = try await resizer.write(file, fitting: box, to: destination)
-                    Self.noteGoingThrough(passedOver, found: true)
-                    return resize
-                } catch PictureResizer.Failure.notAPicture {
-                    passedOver += 1
-                } catch PictureResizer.Failure.tooLarge(_, let ever) {
-                    if ever { skipped?(file) }
-                    passedOver += 1
+            let count = onDevice ? counts.here : counts.away
+            guard count > 0 else { continue }
+            let start = choose(0..<count)
+            for part in [start..<count, 0..<start] where !part.isEmpty {
+                guard let files = try files() else { break }
+                var index = 0
+                // One at a time: a `for` over an enumerator cannot wait on
+                // the resize.
+                while let next = files.nextObject() {
+                    guard let file = next as? URL, Self.isPicture(file), device.isOnDevice(file) == onDevice else {
+                        continue
+                    }
+                    let at = index
+                    index += 1
+                    if at < part.lowerBound { continue }
+                    if at >= part.upperBound { break }
+                    do {
+                        let resize = try await resizer.write(file, fitting: box, to: destination)
+                        Self.noteGoingThrough(passedOver, found: true)
+                        return resize
+                    } catch PictureResizer.Failure.notAPicture {
+                        passedOver += 1
+                    } catch PictureResizer.Failure.tooLarge(_, let ever) {
+                        if ever { skipped?(file) }
+                        passedOver += 1
+                    }
                 }
             }
         }
         Self.noteGoingThrough(passedOver, found: false)
         return nil
+    }
+
+    /// How many pictures are on the device, and how many are not. Nil when
+    /// the folder cannot be walked.
+    private func countsByKind() throws -> (here: Int, away: Int)? {
+        guard let files = try files() else { return nil }
+        var here = 0
+        var away = 0
+        for case let file as URL in files where Self.isPicture(file) {
+            if device.isOnDevice(file) { here += 1 } else { away += 1 }
+        }
+        return (here, away)
     }
 
     /// One line for the whole going-through, however many files it passed.
