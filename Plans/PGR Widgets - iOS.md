@@ -2539,6 +2539,118 @@ picture. Where the kernel tells of no limit, as on a Mac and in the app, nothing
   folder of them says which, and a HEIC is shrunk in one piece for any widget.
   `ShrinkingMemoryTests` measures a TIFF of 8000 by 6000 on a Mac.
 
+### The same picture at every size
+
+Syd's iPad, 2026-12-11 12:42 to 12:59, on the build with 6a17cd2 (Vision on most pictures),
+five sources: *Album Covers* (436 pictures), *Raw Coin Images*, the HSPVA avatar, and Photos.
+Syd: the widgets "are frequently showing the same pictures for each size widget".
+
+- **One picture was shown at every size**: “2025S Proof Set - Quarters Reverse.jpeg”, 12 of
+  the 30 shrinks in 25 timelines. Next was the avatar, at 6.
+- **Not one album cover was shown.** They are JPEGs of about 3000 pixels square, which the
+  guard reckons at 14 MB in bands. A fresh extension holds 4.3 MB; after its first picture it
+  holds about 16.5 MB and stays there, which leaves 13.5 MB. About 2,300 "passed over a
+  picture too large to shrink" lines in 17 minutes, none of them for good, so the covers
+  are tried again at every pick. `heldIdle` says 12 MB, from 2026-10-16.
+- **The going-through always ends on the same file.** *Album Covers* is drawn most of the
+  time, by its count. Its three picks fail, and then each source is gone through in the
+  folder's own order: "436 files gave none, and none did", then "77 files gave none, and then
+  one did", and the one is the quarters every time.
+- **What took the extension to 16.5 MB was Vision.** In each fresh process the first picture
+  asked it, with 21 MB left: 9.0 MB before, 18.4 MB after, "cropped toward 1 face" and "4
+  faces", and the process rested at 16.5 MB from then on. Vision was not asked again in
+  either, and no album cover could be shown for the rest of its life. Vision is asked of most
+  pictures since 6a17cd2. Read from the log, not measured alone.
+
+**Both are to be fixed.** Syd, 2026-12-11: "3", over fixing only the going-through (1) or only
+the memory (2):
+
+- **The going-through starts at a random file** and wraps round, so that what it falls back
+  on differs from one pick to the next.
+- **What the extension holds after a picture is measured again**, what raised it is found,
+  and it is brought back under the 16 MB that lets a 14 MB JPEG through.
+
+**Whether Vision's memory can be let go is found out first**, on a Mac. Syd, 2026-12-11: "3",
+over no Vision in the widget extension (1), and asking Vision only when what it keeps would
+still leave room for a JPEG in bands (2), which on the iPad is never.
+
+**It cannot be let go**, measured on a Mac the same day, in a test since deleted: it measured
+Vision and not our code. Syd: "1", over keeping it as a measurement that asserts nothing (2).
+Asked once, Vision
+left the process holding 22.5 MB more, nearly all of it the face detector's first use, and
+asked again it added nothing much. Neither an autorelease pool round it nor
+`preferBackgroundProcessing` changed that; on the CPU it held 123 MB, and Vision's newer Swift
+face request 59 MB. Nothing in Vision's headers offers to purge it. What it keeps goes when the
+process does.
+
+### A record for each picture
+
+Syd, 2026-12-11: "We need a cache for each photo as to what succeeds and fails on it. We have
+heuristics for how to process pictures right now, so we keep it." His stages for a picture: "We
+ask iCloud to download it. Picture is downloaded. We try to apply vision. We display it." And:
+"store what is possible for each picture we load. When it is dealt, we check the cache and see
+what happened last time we tried it. If we tried vision before and it still says "Vision
+pending...", we skip vision for this picture and we continue." Then, "put the record design in
+the plan, and let's try it", for "as much as possible to work on the iPad".
+
+- **A widget extension keeps a record of each picture it deals**, across processes, under the
+  picture's `PictureOrigin`: its identifier in Photos, or its file's path.
+- **Each stage is marked pending before it starts, and succeeded or failed when it ends**:
+  coming down from iCloud, Vision, and the shrink that writes what the widget shows. The
+  mark is on disk before the stage starts, so a process ended in the middle leaves it pending.
+- **A mark says which process wrote it.** Pending from this process is work under way; pending
+  from another is a process that was ended in the middle of that stage.
+- **Vision left pending by another process is not asked again for that picture**: the crop is
+  the middle, and the picture is shown.
+- **The memory checks stay.** The record is on top of them.
+- **Only the widget extension keeps records.** The app's preview has its own memory and none
+  of the extension's limits.
+- **One small file for each picture**, in the extension's caches, so that a library of any
+  size is never read whole to find one picture's record.
+
+**A picture whose shrink was left pending is passed over for good, and a JPEG in bands is no
+longer refused for memory where a record is kept.** Syd, 2026-12-11: "1", over asking Vision
+only when what it keeps leaves room for a JPEG in bands, which on the iPad is never (2), and over
+leaving the guards as they are, with the iPad showing only small pictures once Vision has been
+asked (3). So an album cover is tried with Vision held; one that ends the process is passed over
+from then on, and recorded against its source as one no widget can show. Each such picture
+costs one ended process, and with it whatever else that process had waiting.
+
+- **Only the JPEG guard goes.** A HEIC, a PNG or a TIFF is still reckoned and refused as
+  before.
+
+**Seen on the iPad, 14:07 to 14:15 the same day**: fifteen different pictures in seven and a half
+minutes, an album cover among them. The process was ended for memory at 14:15:11 shrinking
+“Woody Herman and the Swingin' Herd - Blues Groove.jpeg”, 2857 by 2857 at an eighth, with
+5 MB left; its shrink is left pending. The next one went from 16.4 MB to 27.8 MB on a JPEG at an
+eighth, and stayed there, which is far more than an eighth is reckoned at; why is not known.
+Vision was asked only of each process's first picture: after it, "not drawing a small copy to
+ask", fifteen times, the copy still reckoned on top of the 14 MB of a JPEG in bands.
+
+Syd, the same day: "If vision fails, just crop the picture in the center." **Where a record is
+kept, Vision is reckoned cheap once it has answered in the process**: its first asking as
+before, 16 MB; after that, what asking again costs, and the small copy on its own, without the
+14 MB of a JPEG in bands under it. A picture whose Vision ends the process is cropped about the
+middle from then on. Syd: "1", over asking Vision with no reckoning at all (2). Asked again on a
+Mac, Vision added 3.4 MB; not measured on the iPad.
+
+**Seen on the iPad, 14:25 to 14:31**: one process ran six minutes and was not ended. It shrank
+22 pictures; Vision found faces in 16 and a subject in 4, and two small pictures in one piece
+were cropped about the middle, Vision reckoned at 11 and 13 MB against 10.5 left. It rested at
+about 19.5 MB, at most 28.1 MB. The process before it was ended on its third picture, in the
+shrink after Vision had found a face in “IMG_3882.jpeg”, 3024 by 4032 at an eighth, at 23.0 MB.
+Six HEIC photographs were passed over, each reckoned at 14 MB with about 10.5 MB left.
+
+**A HEIC is treated as a JPEG in bands is, where a record is kept**: not refused for memory,
+and once Vision has answered, asked of with what the decoded picture holds rather than the
+14 MB under it. One that ends the process is passed over from then on. Syd, 2026-12-11: "1",
+over leaving HEIC to a branch of its own (2). A PNG or a TIFF is still refused as before.
+
+Not decided:
+
+- **What a download left pending by an ended process should do.** Downloads are not recorded
+  yet.
+
 ## Identity
 
 **The bundle identifier is `com.sydpolk.photosgoround.widgets`.** Syd, 2026-10-09. The widget

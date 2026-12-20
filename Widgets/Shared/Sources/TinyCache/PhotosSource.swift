@@ -255,7 +255,8 @@ private func photograph(
         do {
             let resize = try await resizer.write(
                 file, fitting: box, to: destination, named: photograph.name,
-                taken: photograph.taken.map { PictureResizer.taken($0) })
+                taken: photograph.taken.map { PictureResizer.taken($0) },
+                origin: photograph.identifier.map { .photo($0) })
             return PictureResizer.Resize(
                 originalType: "photos", originalWidth: photograph.originalWidth,
                 originalHeight: photograph.originalHeight, originalBytes: resize.originalBytes,

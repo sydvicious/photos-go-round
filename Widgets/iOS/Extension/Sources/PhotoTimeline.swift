@@ -252,6 +252,7 @@ private struct Wake: Sendable {
             bookmarks: Self.bookmarks,
             onFetch: { Self.fetched($0, for: family) },
             // For the app's note that some pictures may not appear in widgets.
+            resizer: PictureResizer(records: Self.records),
             onSkip: { SkippedPictures(suiteName: group).record($0) },
             framing: framing)
     }
@@ -287,6 +288,13 @@ private struct Wake: Sendable {
     /// since what it has opened stays open from one wake to the next.
     private static let bookmarks = BookmarkedSources.inAppGroup(
         Bundle.main.object(forInfoDictionaryKey: "PGRWidgetAppGroup") as? String)
+
+    /// What this process remembers of each picture it deals, and finds of
+    /// the processes before it. One for the life of the process, which is
+    /// what its marks say made them. `Plans/PGR Widgets - iOS.md`, *A record
+    /// for each picture*.
+    private static let records = PictureRecords(
+        folder: URL.cachesDirectory.appending(path: "PictureRecords", directoryHint: .isDirectory))
 
     /// Where every widget's cache is: the extension's own, apart from the
     /// app's preview.
