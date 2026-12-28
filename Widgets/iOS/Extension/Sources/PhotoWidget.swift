@@ -62,11 +62,19 @@ struct PhotoWidget: Widget {
         // offered as the phone's. Syd, 2026-11-10: "would love it if the
         // iphone app's widgets did not appear on the Mac, but did appear
         // everywhere else".
-        .disfavoredLocations([.iPhoneWidgetsOnMac], for: Self.families)
+        //
+        // Except the small one. HomeView offers an iPhone's widget only when
+        // it is not disfavored on the Mac, and is reported to take only square
+        // ones: with every size disfavored, ours was missing from its gallery.
+        // Syd, 2026-12-28: "Disfavor all but small".
+        .disfavoredLocations([.iPhoneWidgetsOnMac], for: Self.familiesKeptOffTheMac)
         .contentMarginsDisabled()
     }
 
     private static let families: [WidgetFamily] = [
         .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .systemExtraLargePortrait,
     ]
+
+    /// Every size but the small one, which HomeView needs left alone.
+    private static let familiesKeptOffTheMac = families.filter { $0 != .systemSmall }
 }

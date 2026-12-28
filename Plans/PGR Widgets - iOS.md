@@ -508,10 +508,27 @@ one of them is left out (`WidgetSizes.isMacDesktop`). Syd, 2026-11-10, chose lea
 the wide one too, over keeping that one for want of another size to show for it. An iPad keeps
 every size it is handed.
 
-**The phone's widget is disfavored on a Mac's desktop** (`disfavoredLocations`, with
-`iPhoneWidgetsOnMac`). Syd, 2026-11-10: "would love it if the iphone app's widgets did not appear
-on the Mac, but did appear everywhere else". Whether that takes it out of the Mac's widget gallery,
-or only stops the gallery suggesting it, is not yet seen.
+**The phone's widget is disfavored on a Mac's desktop, except the small one** (`disfavoredLocations`,
+with `iPhoneWidgetsOnMac`, for `familiesKeptOffTheMac`). Syd, 2026-11-10: "would love it if the
+iphone app's widgets did not appear on the Mac, but did appear everywhere else". A disfavored size
+is taken out of the Mac's widget gallery, not only left unsuggested: on 2026-12-28 the gallery
+offered the phone's widget in small alone.
+
+**Small is left alone because HomeView needs it.** HomeView offers an iPhone's widget only when it
+is not disfavored for `iPhoneWidgetsOnMac`. No Apple document was found that says so; it is what
+Syd's HomeView did on 2026-12-28, over three builds on his iPhone. With the opt-out removed, ours
+was in HomeView's gallery. With it put back, and the app deleted and installed again as before, it
+was gone. With small left out of the opt-out, and the app run over the one installed, it was there
+again. HomeView is reported to take only square widgets, so small is the one that matters. Syd,
+2026-12-28, chose "Disfavor all but small" over removing the opt-out, which puts every size of the
+phone's widget on the Mac again, and over keeping it whole, which keeps the widget off HomeView.
+The cost is the phone's small widget in the Mac's gallery, beside the Mac app's own. Syd,
+2026-12-28: "it's ok for the mac to just have this one size if that is necessary to get this onto
+homeview".
+
+**HomeView adds no size to the preview.** A Mac's desktop hands the phone's widget sizes that have
+to be left out, above. With the small widget on HomeView, the preview on the phone showed what it
+had before. Syd, 2026-12-28: "showing the correct four sizes".
 
 **The Lock Screen's own sizes.** iPhone and iPad also have three accessory families for the Lock
 Screen: a circle, a rectangle, and a line of text. From memory: the system draws them in one tint,
