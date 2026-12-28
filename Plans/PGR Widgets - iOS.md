@@ -530,6 +530,29 @@ homeview".
 to be left out, above. With the small widget on HomeView, the preview on the phone showed what it
 had before. Syd, 2026-12-28: "showing the correct four sizes".
 
+**Nothing is built for HomeView.** The iPhone's widget is the HomeView widget, as it is the CarPlay
+one; Syd added the small one to his HomeView on 2026-12-28. Syd, 2026-12-28, on what was left to
+look into there: "I honestly don't think that there is anything else to find out".
+
+**What an iPhone's widgets need to show on HomeView**, from Apple's support pages, read
+2026-12-28: the iPhone on iOS 27.2 or later, the same Apple Account, the same Wi-Fi, Bluetooth on,
+the same language on both, HomeView recognizing the person's face, and the iPhone recently
+unlocked. An app locked or restricted on the iPhone, or a pending HomeView update, can hide them.
+Neither page mentions the Mac, development builds or TestFlight.
+[Use apps and widgets](https://support.apple.com/guide/apple-homeview/use-apps-and-widgets-dev32813b265/homeview);
+[If you can't access your content](https://support.apple.com/en-us/127246). Reported, and not
+confirmed by Apple: HomeView takes only square widgets, and labels an iPhone app's "From iPhone".
+[iDownloadBlog, 2026-12-11](https://www.idownloadblog.com/2026/12/11/add-widgets-homeview/).
+
+**What Apple's licence agreement says of HomeView**, checked 2026-10-14: the
+[Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/),
+[updated 2026-10-13](https://developer.apple.com/news/?id=17mwd36z), has Section 6.4, *CarPlay and
+Apple HomeView*. 6.4.1: the developer agrees that an iOS app's widgets may appear on HomeView; its
+`disfavoredLocations` duty is written for CarPlay only, and nothing says whether or how a widget
+can be kept off HomeView. 6.4.2: a CarPlay app in a category Apple names may appear on HomeView
+while it runs on a paired iPhone; we have no CarPlay app. No WidgetKit documentation,
+`WidgetLocation` case, sample or session about HomeView was found then.
+
 **The Lock Screen's own sizes.** iPhone and iPad also have three accessory families for the Lock
 Screen: a circle, a rectangle, and a line of text. From memory: the system draws them in one tint,
 without colour, and the line of text can't hold a picture at all. Asked on 2026-10-09 whether they
